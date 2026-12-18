@@ -3,7 +3,7 @@ extends Node3D
 ## Displays one KnightState with placeholder chibi geometry built in code.
 ## Never changes the simulation: it only reads state and reacts to events.
 
-const STEEL := Color(0.78, 0.80, 0.84)
+const STEEL := Color(0.64, 0.71, 0.84)
 const DARK := Color(0.25, 0.24, 0.30)
 
 var team_color := Color(0.3, 0.5, 0.95)
@@ -57,7 +57,7 @@ func _build() -> void:
 	_hand.add_child(_yaw)
 	_pitch = Node3D.new()
 	_yaw.add_child(_pitch)
-	_blade_mat = Mats.steel(Color(0.92, 0.94, 0.98), 0.12)
+	_blade_mat = Mats.blade()
 	var gold := Mats.gold()
 	var leather := Mats.leather(Color(0.55, 0.4, 0.3))
 	_part(_pitch, Toon.box(Vector3(0.07, 0.66, 0.022)), _blade_mat, Vector3(0, 0.45, 0))
@@ -377,7 +377,7 @@ func set_preview(kind: String, dir: int) -> void:
 
 # --- Models (placeholder geometry, built in code) ---
 
-const STEEL_DARK := Color(0.52, 0.53, 0.57)
+const STEEL_DARK := Color(0.44, 0.48, 0.60)
 const MAIL := Color(0.42, 0.44, 0.50)
 var _knight_rig: Node3D
 var _dummy_rig: Node3D
@@ -426,9 +426,11 @@ func _build_knight(r: Node3D) -> void:
 
 	# Shoulders: layered pauldrons, rerebraces, off-hand gauntlet.
 	for sx in [-1.0, 1.0]:
-		_part(r, Toon.sphere(0.115), steel, Vector3(0.22 * sx, 0.63, 0), Vector3(1.15, 0.75, 1.1))
-		_part(r, Toon.sphere(0.1), steel_dark, Vector3(0.245 * sx, 0.57, 0), Vector3(1.05, 0.6, 1.0))
-		_part(r, Toon.capsule(0.05, 0.18), steel, Vector3(0.26 * sx, 0.5, -0.02))
+		_part(r, Toon.sphere(0.15), steel, Vector3(0.25 * sx, 0.66, 0), Vector3(1.15, 0.72, 1.12), Vector3(0, 0, -0.35 * sx))
+		_part(r, Toon.cylinder(0.168, 0.035, 24), gold, Vector3(0.262 * sx, 0.625, 0), Vector3(1.0, 1.0, 0.98), Vector3(0, 0, -0.35 * sx))
+		_part(r, Toon.sphere(0.12), steel_dark, Vector3(0.28 * sx, 0.57, 0), Vector3(1.05, 0.6, 1.0), Vector3(0, 0, -0.45 * sx))
+		_part(r, Toon.sphere(0.04), gold, Vector3(0.3 * sx, 0.735, 0))
+		_part(r, Toon.capsule(0.055, 0.18), steel, Vector3(0.28 * sx, 0.48, -0.02))
 	_part(r, Toon.sphere(0.065), steel_dark, Vector3(-0.27, 0.40, -0.05), Vector3(1, 0.9, 1.15))
 	_part(r, _cone(0.05, 0.065, 0.06, 12), steel_dark, Vector3(-0.27, 0.45, -0.04))
 
@@ -448,9 +450,9 @@ func _build_knight(r: Node3D) -> void:
 	_part(r, Toon.sphere(0.07), team_dark, Vector3(0, 1.08, 0.17), Vector3(0.45, 0.8, 1.2))
 
 func _build_dummy(r: Node3D) -> void:
-	var wood := Mats.pbr("bark_brown_02", Color.WHITE, 3.0)
-	var straw := Mats.pbr("withered_grass", Color(1.3, 1.05, 0.6), 4.0)
-	var sack := Mats.pbr("fabric_pattern_05", Color(0.78, 0.62, 0.44), 5.0, false, false)
+	var wood := Mats.painted_tex("bark_brown_02", Color(0.6, 0.4, 0.24), 3.0)
+	var straw := Mats.painted_tex("withered_grass", Color(1.0, 0.76, 0.3), 4.0, 1, 1.5, {"sat": 1.4})
+	var sack := Mats.painted(Color(0.82, 0.66, 0.46), {"grad": 0.35, "noise": 0.2})
 	var rope := Mats.leather(Color(0.6, 0.48, 0.34))
 	var paint := Mats.plain(Color(0.62, 0.1, 0.08), 0.7)
 	# Base cross and post.
