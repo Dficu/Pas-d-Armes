@@ -2,7 +2,8 @@ class_name PlayerInput
 extends Node
 ## Turns keyboard + mouse gestures into one InputFrame per simulation tick.
 ## Gestures are measured in SCREEN space (like Mount & Blade):
-##   up = overhead / block up, left/right = side cut / block side,
+##   up = overhead / block up, left/right = block side; a side cut follows
+##   the mouse: dragging left swings the blade leftwards (= cut from the right),
 ##   down ("pull") = thrust / block thrust.
 ## While a mouse button is held the knight's facing is locked.
 ## Shoulder camera: the knight always faces the opponent (lock-on) and WASD is
@@ -79,17 +80,27 @@ func _classify(v: Vector2, diagonal_parry: bool) -> Array:
 			return ["parry", CombatConfig.Dir.LEFT]
 	if a >= 45.0 and a < 135.0:
 		return ["attack", CombatConfig.Dir.UP]
+	# Side cuts follow the drag: left drag = blade travels left = cut from the right.
 	if a >= 135.0 and a < 225.0:
-		return ["attack", CombatConfig.Dir.LEFT]
+		return ["attack", CombatConfig.Dir.RIGHT]
 	if a >= 225.0 and a < 315.0:
 		return ["attack", CombatConfig.Dir.THRUST]
-	return ["attack", CombatConfig.Dir.RIGHT]
+	return ["attack", CombatConfig.Dir.LEFT]
+
+## Blocks keep the plain screen mapping: drag left = guard the left side.
+func _block_of(v: Vector2) -> int:
+	var d: int = _classify(v, false)[1]
+	if d == CombatConfig.Dir.LEFT:
+		return CombatConfig.Dir.RIGHT
+	if d == CombatConfig.Dir.RIGHT:
+		return CombatConfig.Dir.LEFT
+	return d
 
 func _process(_delta: float) -> void:
 	if _rmb:
 		var v := _mouse() - _rmb_anchor
 		if v.length() >= CombatConfig.GESTURE_MIN_PX:
-			_block_dir = _classify(v, false)[1]
+			_block_dir = _block_of(v)
 			_rmb_anchor = _mouse()
 		preview_kind = "block"
 		preview_dir = _block_dir

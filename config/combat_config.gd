@@ -138,9 +138,9 @@ const AI_DIFFICULTIES := {
 # --- Camera (visual only) ---
 const CAMERA_PITCH_DEG := 42.0
 ## Shoulder camera (default): behind the player, locked on the opponent.
-const CAMERA_SHOULDER_BACK := 3.1
-const CAMERA_SHOULDER_HEIGHT := 2.55
-const CAMERA_SHOULDER_LOOK_AHEAD := 2.6
+const CAMERA_SHOULDER_BACK := 3.4
+const CAMERA_SHOULDER_HEIGHT := 3.7
+const CAMERA_SHOULDER_LOOK_AHEAD := 2.2
 const CAMERA_SHOULDER_FOV := 50.0
 ## Top-down camera (F3).
 const CAMERA_FOV := 30.0

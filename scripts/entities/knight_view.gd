@@ -29,18 +29,31 @@ var _prev_pos := Vector2.ZERO
 var _cur_pos := Vector2.ZERO
 var _prev_facing := 0.0
 var _cur_facing := 0.0
-var _walk_phase := 0.0
 var _flash := 0.0
 var _shake := 0.0
 var _state: KnightState
 var _trail_cd := 0.0
 var _knight: KnightBody
 var _move_world := Vector2.ZERO
-var _move_local := Vector2.ZERO
-var _twist := 0.0
-var _lean := 0.0
-var _crouch := 0.0
+var _vel := Vector2.ZERO
 var _feet := [Vector3.ZERO, Vector3.ZERO]
+var _lifts := [0.0, 0.0]
+var _foot_w := [Vector3.ZERO, Vector3.ZERO]   # planted feet, world space
+var _step_from := [Vector3.ZERO, Vector3.ZERO]
+var _step_t := [-1.0, -1.0]                    # < 0: planted
+var _feet_ready := false
+var _body_x := Vector3.ZERO                    # spring: lean, crouch, twist
+var _body_v := Vector3.ZERO
+var _twist_target := 0.0
+var _hand_bob := 0.0
+var _hp := Vector3.ZERO                        # spring: sword hand position
+var _hv := Vector3.ZERO
+var _hq := Quaternion.IDENTITY                 # spring: sword orientation
+var _hav := Vector3.ZERO
+var _pose_ready := false
+var _ticking := false
+var _last_tick := -1
+var _last_state := -1
 
 var vfx: Vfx
 
@@ -139,10 +152,16 @@ func sync_from(k: KnightState, snap := false) -> void:
 	_prev_facing = k.facing if snap else _cur_facing
 	_cur_pos = k.pos
 	_cur_facing = k.facing
-	if not snap:
-		var step := _cur_pos - _prev_pos
-		_walk_phase += step.length() * 4.6
-		_move_world = step * 60.0
+	_ticking = not snap and (k.state_tick != _last_tick or k.state != _last_state)
+	_last_tick = k.state_tick
+	_last_state = k.state
+	if snap:
+		_feet_ready = false
+		_pose_ready = false
+		_move_world = Vector2.ZERO
+		_vel = Vector2.ZERO
+	else:
+		_move_world = (_cur_pos - _prev_pos) * float(CombatConfig.TICK_RATE)
 
 func flash(strength := 1.0) -> void:
 	_flash = maxf(_flash, strength)
@@ -192,97 +211,177 @@ func _process(delta: float) -> void:
 			vfx.ghost(global_position, team_color)
 
 func _progress(k: KnightState) -> float:
-	return clampf(float(k.state_tick) / maxf(1.0, k.state_len), 0.0, 1.0)
+	# Sub-tick interpolation so poses move every rendered frame (not only at
+	# 60 Hz); frozen ticks (hit stop) do not creep forward.
+	var frac := Engine.get_physics_interpolation_fraction() if _ticking else 0.0
+	return clampf((float(k.state_tick) + frac) / maxf(1.0, k.state_len), 0.0, 1.0)
+
+# --- Springs: everything follows its target with inertia and a little
+# follow-through instead of snapping between key poses. ---
+
+const SUB_DT := 1.0 / 240.0
+
+static func _spring3(x: Vector3, v: Vector3, target: Vector3, freq: float, zeta: float, dt: float) -> Array:
+	var w := TAU * freq
+	var n := maxi(1, ceili(dt / SUB_DT))
+	var h := dt / n
+	for i in n:
+		v += (-(x - target) * w * w - v * 2.0 * zeta * w) * h
+		x += v * h
+	return [x, v]
+
+static func _spring_q(q: Quaternion, av: Vector3, target: Quaternion, freq: float, zeta: float, dt: float) -> Array:
+	var w := TAU * freq
+	var n := maxi(1, ceili(dt / SUB_DT))
+	var h := dt / n
+	for i in n:
+		var d := target * q.inverse()
+		if d.w < 0.0:
+			d = -d
+		var s := Vector3(d.x, d.y, d.z)
+		var sl := s.length()
+		var err := Vector3.ZERO if sl < 0.000001 else s / sl * (2.0 * atan2(sl, d.w))
+		av += (err * w * w - av * 2.0 * zeta * w) * h
+		var ang := av.length() * h
+		if ang > 0.0000001:
+			q = (Quaternion(av.normalized(), ang) * q).normalized()
+	return [q, av]
+
+# --- Body: lean / crouch / twist springs, stepping feet, roll and fall ---
 
 func _animate_body(k: KnightState) -> void:
 	var t := _progress(k)
 	var delta := get_process_delta_time()
+	if k.is_dummy:
+		# Training dummy rocks on its post when struck.
+		var w := sin(Time.get_ticks_msec() * 0.025) * 0.3 * _shake
+		_body.transform = Transform3D(Basis.from_euler(Vector3(w, 0, w * 0.4)), Vector3.ZERO)
+		return
 	var lean := 0.0
 	var crouch := 0.0
 	var roll := 0.0
 	var fall := 0.0
 	match k.state:
 		KnightState.S.WINDUP:
-			lean = -0.06 * ease(t, 0.4)
-			crouch = 0.05 * ease(t, 0.4)
+			lean = -0.08 * smoothstep(0.0, 1.0, t)
+			crouch = 0.06 * smoothstep(0.0, 1.0, t)
 		KnightState.S.ACTIVE:
-			lean = 0.2
-			crouch = 0.08
+			lean = 0.22
+			crouch = 0.1
 		KnightState.S.RECOVERY:
-			lean = 0.2 * (1.0 - t) + 0.06 * sin(t * PI)
-			crouch = 0.08 * (1.0 - t)
+			lean = 0.22 * (1.0 - smoothstep(0.0, 1.0, t))
+			crouch = 0.1 * (1.0 - smoothstep(0.0, 1.0, t))
 		KnightState.S.ROLL:
 			roll = t
 		KnightState.S.DASH:
 			lean = 0.3
-			crouch = 0.06
+			crouch = 0.08
 		KnightState.S.STAGGER:
-			lean = -0.25 * (1.0 - t)
-			crouch = 0.04
+			lean = -0.3 * (1.0 - t)
+			crouch = 0.05
 		KnightState.S.PARRY_STANCE:
-			crouch = 0.06
+			crouch = 0.07
 		KnightState.S.DEAD:
-			fall = clampf(k.state_tick / 24.0, 0.0, 1.0)
+			fall = clampf(k.state_tick / 26.0, 0.0, 1.0)
 		_:
 			if k.blocking:
-				crouch = 0.05
-	var sm := 1.0 - exp(-delta * 14.0)
-	_lean = lerpf(_lean, lean, sm)
-	_crouch = lerpf(_crouch, crouch, sm)
+				crouch = 0.06
 
-	if k.is_dummy:
-		# Training dummy rocks on its post when struck.
-		var w := sin(Time.get_ticks_msec() * 0.025) * 0.3 * _shake
-		_body.transform = Transform3D(Basis.from_euler(Vector3(w, 0, w * 0.4)), Vector3.ZERO)
-		return
+	# Smoothed velocity in world and in the knight's own frame (it faces -Z).
+	_vel = _vel.lerp(_move_world, 1.0 - exp(-delta * 10.0))
+	var speed := _vel.length()
+	var sf := clampf(speed / CombatConfig.WALK_SPEED, 0.0, 1.0)
+	var xf := global_transform
+	var local_v := xf.basis.inverse() * Vector3(_vel.x, 0, _vel.y)
+	lean += -local_v.z * 0.035
+	crouch += sf * 0.05
 
-	# Movement in the knight's own frame (it faces -Z).
-	var face := _cur_facing
-	var fwd := Vector2(cos(face), sin(face))
-	var right := Vector2(-fwd.y, fwd.x)
-	var want := Vector2(_move_world.dot(right), -_move_world.dot(fwd)) / CombatConfig.WALK_SPEED
-	_move_local = _move_local.lerp(want if k.state == KnightState.S.IDLE else Vector2.ZERO, 1.0 - exp(-delta * 10.0))
-	var moving := clampf(_move_local.length(), 0.0, 1.0)
-	var dir3 := Vector3(_move_local.x, 0, _move_local.y).normalized() if moving > 0.01 else Vector3.ZERO
-
-	# Feet: fencing stance (left foot forward), stepping along the movement.
-	var stance := [Vector3(-0.14, 0, -0.16), Vector3(0.15, 0, 0.17)]
-	var lifts := [0.0, 0.0]
-	var swing := 0.0
-	for s in 2:
-		var ph := _walk_phase + (PI if s == 1 else 0.0)
-		var base: Vector3 = (stance[s] as Vector3).lerp(Vector3(-0.12 if s == 0 else 0.12, 0, 0), moving * 0.7)
-		base += dir3 * sin(ph) * 0.3 * moving
-		lifts[s] = maxf(0.0, cos(ph)) * 0.13 * moving
-		_feet[s] = base
-		if s == 0:
-			swing = sin(ph) * moving
-	var bob := absf(cos(_walk_phase)) * 0.035 * moving
+	var r := _spring3(_body_x, _body_v, Vector3(lean, crouch, _twist_target), 3.2, 0.55, delta)
+	_body_x = r[0]
+	_body_v = r[1]
 
 	# Whole-body transforms: forward roll and falling backwards, about pivots.
 	var bb := Basis()
 	var origin := Vector3.ZERO
+	var lifts := [0.0, 0.0]
 	if roll > 0.0:
 		var pivot := Vector3(0, 0.55, 0)
-		bb = Basis(Vector3.RIGHT, -roll * TAU)
+		bb = Basis(Vector3.RIGHT, -smoothstep(0.0, 1.0, roll) * TAU)
 		origin = pivot - bb * pivot + Vector3(0, -0.2 * sin(roll * PI), 0)
 		for s in 2:
 			_feet[s] = Vector3(-0.12 if s == 0 else 0.12, 0.35 * sin(roll * PI), 0.05)
+		_feet_ready = false
 	elif fall > 0.0:
-		bb = Basis(Vector3.RIGHT, ease(fall, 2.2) * PI * 0.48)
+		bb = Basis(Vector3.RIGHT, ease(fall, 2.4) * PI * 0.48)
 		origin = Vector3(0, 0.1 * fall, 0)
+		_feet_ready = false
+	else:
+		lifts = _step_feet(xf, sf, delta)
 	if _shake > 0.0:
 		origin.x += sin(Time.get_ticks_msec() * 0.09) * 0.05 * _shake
 	_body.transform = Transform3D(bb, origin)
 
-	_knight.pelvis.position.y = KnightBody.HIP_HEIGHT - _crouch - bob - 0.03 * (1.0 - moving)
-	_knight.pelvis.rotation = Vector3(-_lean * 0.35, _twist * 0.35 - 0.18 * (1.0 - moving), 0)
-	_knight.torso.rotation = Vector3(-_lean * 0.65, _twist * 0.65 + 0.18 * (1.0 - moving), 0)
-	_knight.head.rotation = Vector3(_lean * 0.5, -_twist * 0.4, 0)
-	_knight.cloth(_lean, swing, moving * 3.0, Time.get_ticks_msec() * 0.001)
+	# Pelvis rises while a foot swings and shifts over the planted foot.
+	var swing_l := sin(PI * clampf(_step_t[0], 0.0, 1.0)) if _step_t[0] >= 0.0 else 0.0
+	var swing_r := sin(PI * clampf(_step_t[1], 0.0, 1.0)) if _step_t[1] >= 0.0 else 0.0
+	var breathe := sin(Time.get_ticks_msec() * 0.0017) * (1.0 - sf)
+	var bob := (swing_l + swing_r) * 0.022
+	var sway := (swing_l - swing_r) * 0.03
+	var b := _body_x
+	_knight.pelvis.position = Vector3(sway, KnightBody.HIP_HEIGHT - b.y + bob - 0.03 * (1.0 - sf), 0)
+	_knight.pelvis.rotation = Vector3(-b.x * 0.35, b.z * 0.35 - 0.18 * (1.0 - sf) + (swing_l - swing_r) * 0.06, -sway * 1.2 + local_v.x * 0.01)
+	_knight.torso.rotation = Vector3(-b.x * 0.65 + breathe * 0.015, b.z * 0.65 + 0.18 * (1.0 - sf) - (swing_l - swing_r) * 0.08, sway * 1.4)
+	_knight.torso.position.y = 0.06 + breathe * 0.006
+	_knight.head.rotation = Vector3(b.x * 0.5, -b.z * 0.45, -sway * 0.8)
+	_knight.cloth(b.x, swing_l - swing_r, speed, Time.get_ticks_msec() * 0.001)
 	_lifts = lifts
+	_hand_bob = bob * 0.6 + breathe * 0.008
 
-var _lifts := [0.0, 0.0]
+## Feet stay planted in the world and step when the body has moved or turned
+## too far from them: no sliding, natural steps when turning on the spot.
+func _step_feet(xf: Transform3D, sf: float, delta: float) -> Array:
+	var stance_idle := [Vector3(-0.14, 0, -0.17), Vector3(0.16, 0, 0.16)]
+	var lead := Vector3(_vel.x, 0, _vel.y) * 0.17
+	var desired := [Vector3.ZERO, Vector3.ZERO]
+	for s in 2:
+		var st: Vector3 = (stance_idle[s] as Vector3).lerp(Vector3(-0.12 if s == 0 else 0.12, 0, 0), sf)
+		desired[s] = xf * st + lead
+		desired[s].y = 0.0
+	if not _feet_ready:
+		for s in 2:
+			_foot_w[s] = desired[s]
+			_step_t[s] = -1.0
+		_feet_ready = true
+	var dur := lerpf(0.26, 0.15, sf)
+	var thresh := lerpf(0.13, 0.04, sf)
+	# Start at most one new step per frame: the foot that is furthest off.
+	var pick := -1
+	var worst := thresh
+	for s in 2:
+		if _step_t[s] >= 0.0:
+			continue
+		var other := 1 - s
+		if _step_t[other] >= 0.0 and _step_t[other] < 0.55:
+			continue
+		var e := Vector2(_foot_w[s].x - desired[s].x, _foot_w[s].z - desired[s].z).length()
+		if e > worst:
+			worst = e
+			pick = s
+	if pick >= 0:
+		_step_from[pick] = _foot_w[pick]
+		_step_t[pick] = 0.0
+	var lifts := [0.0, 0.0]
+	for s in 2:
+		if _step_t[s] >= 0.0:
+			_step_t[s] += delta / dur
+			var u := clampf(_step_t[s], 0.0, 1.0)
+			_foot_w[s] = (_step_from[s] as Vector3).lerp(desired[s], smoothstep(0.0, 1.0, u))
+			lifts[s] = sin(PI * u) * lerpf(0.07, 0.13, sf)
+			if _step_t[s] >= 1.0:
+				_step_t[s] = -1.0
+		_feet[s] = xf.affine_inverse() * (_foot_w[s] as Vector3)
+		_feet[s].y = 0.0
+	return lifts
 
 # Sword pose: [right hand position, yaw degrees, pitch degrees, torso twist]
 # (knight space: x right, y up, -z forward; the blade runs along the pose's +Y).
@@ -308,50 +407,100 @@ const BLOCK_POSES := {
 }
 const PARRY_POSE := [Vector3(0.0, 1.45, -0.4), 0.0, -20.0, 0.0]
 
-func _pose(p: Array) -> void:
-	_hand.position = p[0]
-	_yaw.rotation_degrees.y = p[1]
-	_pitch.rotation_degrees.x = p[2]
-	_twist = p[3]
+## Blend two poses. arc: 0 straight, 1 horizontal sweep round the body,
+## 2 vertical sweep over the shoulder (overhead cut).
+func _blend(a: Array, b: Array, t: float, arc := 0) -> Array:
+	var pa: Vector3 = a[0]
+	var pb: Vector3 = b[0]
+	var p := pa.lerp(pb, t)
+	if arc == 1:
+		var aa := atan2(pa.x, -pa.z)
+		var ab := atan2(pb.x, -pb.z)
+		var rr := lerpf(Vector2(pa.x, pa.z).length(), Vector2(pb.x, pb.z).length(), t) + sin(t * PI) * 0.16
+		var an := lerpf(aa, ab, t)
+		p = Vector3(sin(an) * rr, lerpf(pa.y, pb.y, t) + sin(t * PI) * 0.05, -cos(an) * rr)
+	elif arc == 2:
+		var c := Vector3(0, 1.42, 0)
+		var da := pa - c
+		var db := pb - c
+		var aa := atan2(-da.z, da.y)
+		var ab := atan2(-db.z, db.y)
+		var rr := lerpf(Vector2(da.y, da.z).length(), Vector2(db.y, db.z).length(), t) + sin(t * PI) * 0.12
+		var an := lerpf(aa, ab, t)
+		p = Vector3(lerpf(pa.x, pb.x, t), c.y + cos(an) * rr, -sin(an) * rr)
+	return [p, lerpf(a[1], b[1], t), lerpf(a[2], b[2], t), lerpf(a[3], b[3], t)]
 
-func _blend(a: Array, b: Array, t: float) -> Array:
-	return [(a[0] as Vector3).lerp(b[0], t), lerpf(a[1], b[1], t), lerpf(a[2], b[2], t), lerpf(a[3], b[3], t)]
+static func _arc_of(dir: int) -> int:
+	match dir:
+		CombatConfig.Dir.LEFT, CombatConfig.Dir.RIGHT: return 1
+		CombatConfig.Dir.UP: return 2
+	return 0
 
 func _animate_sword(k: KnightState) -> void:
 	var t := _progress(k)
+	var delta := get_process_delta_time()
 	var glow := 0.0
 	var glow_col := Color.WHITE
+	var target: Array = READY
+	var freq := 6.0
+	var zeta := 0.62
 	match k.state:
 		KnightState.S.WINDUP:
-			var p: Array = _blend(READY, WINDUP_POSES[k.attack_dir], ease(t, 0.35))
-			if t > 0.8:
-				p[0] += Vector3(sin(k.state_tick * 2.1), 0, 0) * 0.01
-			_pose(p)
+			# Slow gather, then the blade settles cocked and trembles briefly.
+			target = _blend(READY, WINDUP_POSES[k.attack_dir], smoothstep(0.0, 1.0, minf(t * 1.15, 1.0)))
+			if t > 0.85:
+				target[0] += Vector3(sin(Time.get_ticks_msec() * 0.07), 0, 0) * 0.006
 			glow = 0.5 + 1.5 * t
 			glow_col = CombatConfig.DIR_COLORS[k.attack_dir]
+			freq = 7.0
 		KnightState.S.ACTIVE:
-			_pose(_blend(WINDUP_POSES[k.attack_dir], END_POSES[k.attack_dir], ease(t, 0.3)))
+			# Fast sweep along an arc with an ease-out: the blade decelerates.
+			var e := 1.0 - pow(1.0 - t, 2.4)
+			target = _blend(WINDUP_POSES[k.attack_dir], END_POSES[k.attack_dir], e, _arc_of(k.attack_dir))
 			glow = 3.0
 			glow_col = CombatConfig.DIR_COLORS[k.attack_dir]
+			freq = 16.0
+			zeta = 0.75
 		KnightState.S.RECOVERY:
 			if k.attack_dir >= 0:
-				_pose(_blend(END_POSES[k.attack_dir], READY, ease(t, 2.2)))
+				target = _blend(END_POSES[k.attack_dir], READY, smoothstep(0.15, 1.0, t))
+			freq = 4.5
+			zeta = 0.5
 		KnightState.S.STAGGER:
-			_pose(STAGGER_POSE)
+			target = STAGGER_POSE
+			freq = 5.0
+			zeta = 0.4
 		KnightState.S.PARRY_STANCE:
-			_pose(PARRY_POSE)
+			target = PARRY_POSE
 			glow = 2.0
 			glow_col = Color(1, 0.95, 0.6)
+			freq = 11.0
 		_:
 			if k.blocking:
-				_pose(BLOCK_POSES[k.block_dir])
+				target = BLOCK_POSES[k.block_dir]
 				glow = 0.8
 				glow_col = CombatConfig.DIR_COLORS[k.block_dir]
-			else:
-				_pose(READY)
+				freq = 10.0
+				zeta = 0.7
+	var tpos: Vector3 = target[0] + Vector3(0, _hand_bob, 0)
+	var tq := Quaternion(Vector3.UP, deg_to_rad(target[1])) * Quaternion(Vector3.RIGHT, deg_to_rad(target[2]))
+	_twist_target = target[3]
+	if not _pose_ready:
+		_hp = tpos
+		_hq = tq
+		_pose_ready = true
+	var r := _spring3(_hp, _hv, tpos, freq, zeta, delta)
+	_hp = r[0]
+	_hv = r[1]
+	var rq := _spring_q(_hq, _hav, tq, freq, zeta, delta)
+	_hq = rq[0]
+	_hav = rq[1]
+	_yaw.quaternion = _hq
+	_pitch.quaternion = Quaternion.IDENTITY
+	_hand.position = _hp
 	if not k.is_dummy:
 		# Arms reach for the grip; the sword stays in the right gauntlet.
-		var grip := Transform3D(_yaw.basis * _pitch.basis, _hand.position)
+		var grip := Transform3D(Basis(_hq), _hp)
 		_hand.position = _knight.solve(grip, _feet, _lifts)
 	_blade_mat.emission_enabled = glow > 0.0
 	_blade_mat.emission = glow_col
@@ -427,7 +576,8 @@ func set_preview(kind: String, dir: int) -> void:
 	_preview_label.visible = kind != "" and dir >= 0
 	if not _preview_label.visible:
 		return
-	const ARROWS := ["↑", "←", "→", "↓"]
+	# Attack arrows show where the blade travels (a cut from the left moves right).
+	var ARROWS := ["↑", "→", "←", "↓"] if kind == "attack" else ["↑", "←", "→", "↓"]
 	var what := ""
 	match kind:
 		"attack": what = CombatConfig.ATTACKS[dir]["name"]

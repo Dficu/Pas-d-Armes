@@ -131,9 +131,9 @@ func _build_torso() -> void:
 	_part(_cape, _cape_mesh(0.0, 0.0), _team_dark)
 	_part(_cape, _cape_mesh(0.006, 0.016), _gold)
 	# Emblem: a gold cross pattée on the back.
-	_part(_cape, Toon.box(Vector3(0.05, 0.3, 0.012)), _gold, Vector3(0, -0.36, 0.085))
-	_part(_cape, Toon.box(Vector3(0.22, 0.05, 0.012)), _gold, Vector3(0, -0.32, 0.087))
-	_part(_cape, Toon.box(Vector3(0.44, 0.03, 0.03)), _gold, Vector3(0, -0.005, 0.0))
+	_part(_cape, Toon.box(Vector3(0.05, 0.3, 0.012)), _gold, Vector3(0, -0.3, 0.085))
+	_part(_cape, Toon.box(Vector3(0.22, 0.05, 0.012)), _gold, Vector3(0, -0.26, 0.087))
+	_part(_cape, Toon.box(Vector3(0.38, 0.03, 0.03)), _gold, Vector3(0, -0.005, 0.0))
 
 ## Cape hanging along -Y, curved round the back and widening towards the hem.
 ## grow > 0 makes the slightly larger trim shell behind it (only its rim shows).
@@ -146,8 +146,8 @@ func _cape_mesh(grow: float, border: float) -> ArrayMesh:
 		for c in cols + 1:
 			var u := float(c) / cols * 2.0 - 1.0
 			var v := float(r) / rows
-			var half := lerpf(0.22, 0.3, v) + grow + (border if v > 0.0 else 0.0)
-			var y := -v * (0.88 + border) - 0.0
+			var half := lerpf(0.19, 0.24, v) + grow + (border if v > 0.0 else 0.0)
+			var y := -v * (0.74 + border)
 			var z := 0.07 * (1.0 - u * u) - grow * 0.8 + sin(v * PI * 1.0) * 0.01
 			st.set_uv(Vector2((u + 1.0) * 0.5, v))
 			st.add_vertex(Vector3(u * half, y, z))

@@ -24,7 +24,7 @@ Command line extras (after `--`):
 |---|---|
 | Move | W A S D (camera-relative) |
 | Facing | The knight turns toward the floor point under the cursor |
-| Attack | Hold LMB, gesture, release: ↑ overhead, ← / → side cut, ↓ thrust (short gesture = last direction) |
+| Attack | Hold LMB, gesture, release: ↑ overhead, ← / → side cut that swings the way you drag (← = cut from the right), ↓ thrust (short gesture = last direction) |
 | Block / parry | Hold RMB and gesture toward the guarded side. Starting a block in the right direction up to 9 ticks before the hit is a perfect parry |
 | Feint | Press RMB early in your own windup |
 | Roll / dash | Shift / Space (dash can cancel attack recovery once per combo) |
@@ -34,7 +34,7 @@ Command line extras (after `--`):
 | AI difficulty / camera (shoulder, top, top ortho) / parry mode | F2 / F3 / F4 |
 | Graphics style (overcast PBR, painted day / golden / storybook / moody) | F6 |
 
-A side cut from the attacker's left arrives at the defender's right, so it is blocked with → (and vice versa). Overheads and thrusts are blocked with ↑ and ↓. Switch this with `BLOCK_MIRRORED` in the config.
+A side cut from the attacker's left arrives at the defender's right, so it is blocked with → (and vice versa). With the drag-follows-blade mapping this means: block with the same drag the attacker made. Overheads and thrusts are blocked with ↑ and ↓. Switch this with `BLOCK_MIRRORED` in the config.
 
 ## Architecture
 
