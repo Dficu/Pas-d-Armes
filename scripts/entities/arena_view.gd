@@ -260,6 +260,9 @@ func _build_ground_pbr() -> void:
 	sm.set_shader_parameter("noise_tex", _noise_tex(3, 0.02))
 	sm.set_shader_parameter("puddle_noise", _noise_tex(21, 0.035))
 	sm.set_shader_parameter("field_size", CombatConfig.ARENA_HALF * 2.0)
+	sm.set_shader_parameter("calm", Look.get_value("ground_calm"))
+	sm.set_shader_parameter("tint", Look.get_value("ground_tint"))
+	sm.set_shader_parameter("normal_strength", 0.35 if Look.get_value("soft_tex") else 1.0)
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(140, 140)
 	var ground := MeshInstance3D.new()
@@ -279,7 +282,7 @@ func _build_debris() -> void:
 	var kinds := [
 		[leaf, 380, Color(0.36, 0.26, 0.15)], [leaf, 300, Color(0.5, 0.35, 0.18)],
 		[leaf, 260, Color(0.26, 0.22, 0.16)], [leaf, 120, Color(0.55, 0.44, 0.24)],
-		[twig, 220, Color(0.28, 0.22, 0.17)]]
+		[twig, 0 if Look.get_value("soft_tex") else 220, Color(0.28, 0.22, 0.17)]]
 	for kd in kinds:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = kd[2]

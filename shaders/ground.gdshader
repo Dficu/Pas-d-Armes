@@ -19,6 +19,7 @@ uniform float grass_tile = 0.28;   // repeats per metre
 uniform float mud_tile = 0.33;
 uniform float calm = 0.9;          // mip bias: softer, less grainy detail
 uniform vec3 tint = vec3(0.82, 0.82, 0.8);
+uniform float normal_strength = 1.0;
 uniform float field_size = 20.0;
 uniform vec3 trampled_tint : source_color = vec3(1.0, 0.97, 0.85);
 
@@ -71,7 +72,7 @@ void fragment() {
 	nm = mix(nm, vec3(0.5, 0.5, 1.0), water);
 
 	ALBEDO = alb * tint;
-	NORMAL_MAP = nm;
+	NORMAL_MAP = mix(vec3(0.5, 0.5, 1.0), nm, normal_strength);
 	ROUGHNESS = rough;
 	SPECULAR = mix(0.3, 0.6, water);
 }

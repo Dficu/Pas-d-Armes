@@ -8,12 +8,21 @@ extends Node3D
 ## both gauntlets close round the longsword grip, feet are placed by
 ## KnightView's stepping. Purely visual.
 
-const HIP_HEIGHT := 0.96
+## Albion-like proportions: legs a little shorter, broad chest and
+## shoulders, slightly larger head, hands and feet, chunky limbs.
+const HIP_HEIGHT := 0.93
 const UPPER_ARM := 0.31
 const FOREARM := 0.29
-const THIGH := 0.46
-const SHIN := 0.45
-const ANKLE := 0.085
+const THIGH := 0.41
+const SHIN := 0.405
+const ANKLE := 0.094
+const LEG_GIRTH := 1.14
+const ARM_GIRTH := 1.12
+const HEAD_SCALE := 1.12
+const HAND_SCALE := 1.25
+const FOOT_SCALE := 1.12
+const PAULDRON_SCALE := 1.1
+const TORSO_SCALE := Vector3(1.1, 1.0, 1.06)
 const GRIP_SPACING := 0.115     # distance between the hands along the grip
 const SHOULDER := Vector3(0.2, 0.37, 0.0)   # in torso space
 const HIP := Vector3(0.1, -0.05, 0.0)       # in pelvis space
@@ -57,9 +66,11 @@ func build(team: Color) -> void:
 	add_child(pelvis)
 	torso = Node3D.new()
 	torso.position.y = 0.06
+	torso.scale = TORSO_SCALE
 	pelvis.add_child(torso)
 	head = Node3D.new()
 	head.position.y = 0.5
+	head.scale = Vector3(HEAD_SCALE / TORSO_SCALE.x, HEAD_SCALE, HEAD_SCALE / TORSO_SCALE.z)
 	torso.add_child(head)
 	_build_pelvis()
 	_build_torso()
@@ -83,6 +94,12 @@ func _node(parent: Node3D) -> Node3D:
 	var n := Node3D.new()
 	parent.add_child(n)
 	return n
+
+## Child node that scales a limb's meshes (the bone itself stays unscaled).
+func _holder(bone: Node3D, scl: Vector3) -> Node3D:
+	var h := _node(bone)
+	h.scale = scl
+	return h
 
 func _l(values: Array, sides := 24) -> ArrayMesh:
 	return Shapes.lathe(Shapes.prof(values), sides)
@@ -185,12 +202,14 @@ func _build_torso() -> void:
 		var p := _node(torso)
 		p.position = Vector3((SHOULDER.x + 0.03) * sx, SHOULDER.y + 0.03, 0)
 		p.rotation = Vector3(0, 0, -0.42 * sx)
+		p.scale = Vector3.ONE * PAULDRON_SCALE
 		_part(p, _l([0.158, -0.045, 0.15, 0.02, 0.12, 0.075, 0.07, 0.105, 0.0, 0.115], 40), _steel, Vector3.ZERO, Vector3(1, 0.72, 1.12))
 		_part(p, _l([0.162, -0.05, 0.162, -0.035], 40), _gold, Vector3.ZERO, Vector3(1, 0.72, 1.12))
-		for i in 3:
-			var y := -0.06 - i * 0.045
-			var r := 0.155 - i * 0.012
-			_part(p, _l([r, y - 0.05, r + 0.006, y - 0.02, r - 0.004, y], 40), _steel_dark if i % 2 == 0 else _steel, Vector3(0.012 * sx * (i + 1), 0, 0), Vector3(1, 1, 1.08 - i * 0.04))
+		# Lames tucked under the dome, getting narrower down the arm.
+		for i in 2:
+			var y := -0.055 - i * 0.04
+			var r := 0.14 - i * 0.018
+			_part(p, _l([r, y - 0.045, r + 0.004, y - 0.02, r - 0.006, y], 40), _steel_dark if i == 0 else _steel, Vector3(0.01 * sx * (i + 1), 0, 0), Vector3(1, 1, 1.02 - i * 0.06))
 		for k in 3:
 			var a := -0.6 + k * 0.6
 			_part(p, _l([0.0, 0.0, 0.012, 0.004, 0.0, 0.01], 10), _gold, Vector3(sin(a) * 0.155, -0.035, cos(a) * 0.155 * 1.12 * (-1.0 if k == 1 else 1.0)))
@@ -218,28 +237,32 @@ func _build_head() -> void:
 
 func _build_arm(s: int) -> void:
 	var sx := -1.0 if s == 0 else 1.0
-	var up := _node(self)
+	var up_bone := _node(self)
+	var up := _holder(up_bone, Vector3(ARM_GIRTH, 1, ARM_GIRTH))
 	_part(up, _l([0.056, 0.0, 0.06, 0.08, 0.055, 0.22, 0.05, 0.3], 24), _steel)
 	_part(up, _l([0.062, 0.06, 0.062, 0.075], 24), _gold)
 	# Couter: cup with a fan-shaped wing on the outside.
 	_part(up, _l([0.0, -0.06, 0.045, -0.045, 0.06, 0.0, 0.05, 0.04, 0.0, 0.055], 24), _steel_dark, Vector3(0, UPPER_ARM, 0.0))
 	_part(up, _l([0.0, -0.008, 0.055, -0.004, 0.06, 0.0, 0.0, 0.008], 24), _steel, Vector3(0.05 * sx, UPPER_ARM, 0.01), Vector3(1, 1, 1), Vector3(0, 0, PI * 0.5))
-	_upper[s] = up
-	var fore := _node(self)
+	_upper[s] = up_bone
+	var fore_bone := _node(self)
+	var fore := _holder(fore_bone, Vector3(ARM_GIRTH, 1, ARM_GIRTH))
 	_part(fore, _l([0.052, 0.03, 0.054, 0.1, 0.046, 0.22, 0.042, 0.26], 24), _steel)
 	# Flared gauntlet cuff at the wrist.
 	_part(fore, _l([0.044, 0.215, 0.05, 0.25, 0.072, 0.3, 0.07, 0.31], 24), _steel_dark)
 	_part(fore, _l([0.073, 0.295, 0.073, 0.31], 24), _gold)
-	_fore[s] = fore
+	_fore[s] = fore_bone
 	# Fist closed round the grip (grip runs along local Y), knuckle ridge.
-	var g := _node(self)
+	var g_bone := _node(self)
+	var g := _holder(g_bone, Vector3.ONE * HAND_SCALE)
 	_part(g, _l([0.03, -0.045, 0.043, -0.035, 0.046, 0.0, 0.043, 0.035, 0.03, 0.045], 20), _steel_dark, Vector3.ZERO, Vector3(1.05, 1, 1.15))
 	_part(g, _l([0.0, -0.04, 0.02, -0.03, 0.022, 0.03, 0.0, 0.04], 12), _steel, Vector3(0, 0, -0.044), Vector3(1.4, 1, 0.6))
-	_glove[s] = g
+	_glove[s] = g_bone
 
 func _build_leg(s: int) -> void:
 	var sx := -1.0 if s == 0 else 1.0
-	var th := _node(self)
+	var th_bone := _node(self)
+	var th := _holder(th_bone, Vector3(LEG_GIRTH, THIGH / 0.46, LEG_GIRTH))
 	_part(th, _l([0.08, 0.0, 0.092, 0.06, 0.088, 0.22, 0.072, 0.4, 0.064, 0.45], 28), _steel)
 	# Tassets: two lames hanging over the front of the thigh.
 	var tas := _node(th)
@@ -248,19 +271,21 @@ func _build_leg(s: int) -> void:
 	_part(tas, _sheet(0.17, 0.16, 0.12, 0.05, 0.01), _steel, Vector3(0, 0.0, 0), Vector3.ONE, Vector3(0, PI, 0))
 	_part(tas, _sheet(0.16, 0.15, 0.11, 0.05, 0.01), _steel_dark, Vector3(0, -0.1, -0.006), Vector3.ONE, Vector3(0, PI, 0))
 	# Poleyn: knee cup with a side wing.
-	_part(th, _l([0.0, -0.065, 0.05, -0.05, 0.068, 0.0, 0.058, 0.045, 0.0, 0.06], 24), _steel_dark, Vector3(0, THIGH, -0.02), Vector3(1, 1, 1.1))
-	_part(th, _l([0.0, -0.008, 0.06, -0.004, 0.065, 0.0, 0.0, 0.008], 24), _steel, Vector3(0.055 * sx, THIGH, -0.01), Vector3(1, 1, 1.2), Vector3(0, 0, PI * 0.5))
-	_thigh[s] = th
-	var sh := _node(self)
+	_part(th, _l([0.0, -0.065, 0.05, -0.05, 0.068, 0.0, 0.058, 0.045, 0.0, 0.06], 24), _steel_dark, Vector3(0, 0.46, -0.02), Vector3(1, 1, 1.1))
+	_part(th, _l([0.0, -0.008, 0.06, -0.004, 0.065, 0.0, 0.0, 0.008], 24), _steel, Vector3(0.055 * sx, 0.46, -0.01), Vector3(1, 1, 1.2), Vector3(0, 0, PI * 0.5))
+	_thigh[s] = th_bone
+	var sh_bone := _node(self)
+	var sh := _holder(sh_bone, Vector3(LEG_GIRTH, SHIN / 0.45, LEG_GIRTH))
 	_part(sh, _l([0.058, 0.03, 0.066, 0.12, 0.06, 0.25, 0.047, 0.4, 0.045, 0.45], 28), _steel)
-	_shin[s] = sh
+	_shin[s] = sh_bone
 	# Sabaton: laminated plates round a forward axis, pointed toe, leather sole.
-	var f := _node(self)
+	var f_bone := _node(self)
+	var f := _holder(f_bone, Vector3.ONE * FOOT_SCALE)
 	_part(f, _l([0.0, -0.05, 0.05, -0.035, 0.056, 0.0, 0.05, 0.035, 0.0, 0.05], 20), _steel_dark, Vector3(0, -0.01, 0.01), Vector3(1, 0.9, 1.1))
 	var shoe := _l([0.0, -0.075, 0.04, -0.07, 0.052, -0.035, 0.054, 0.0, 0.048, 0.006, 0.052, 0.03, 0.046, 0.036, 0.048, 0.06, 0.041, 0.066, 0.043, 0.09, 0.03, 0.13, 0.012, 0.17, 0.0, 0.18], 24)
-	_part(f, shoe, _steel, Vector3(0, -ANKLE + 0.032, -0.045), Vector3(1.0, 1.0, 0.62), Vector3(-PI * 0.5, 0, 0))
-	_part(f, _l([0.0, -0.08, 0.05, -0.07, 0.052, 0.13, 0.0, 0.18], 16), _leather, Vector3(0, -ANKLE + 0.006, -0.045), Vector3(1.0, 1.0, 0.12), Vector3(-PI * 0.5, 0, 0))
-	_foot[s] = f
+	_part(f, shoe, _steel, Vector3(0, -0.085 + 0.032, -0.045), Vector3(1.0, 1.0, 0.62), Vector3(-PI * 0.5, 0, 0))
+	_part(f, _l([0.0, -0.08, 0.05, -0.07, 0.052, 0.13, 0.0, 0.18], 16), _leather, Vector3(0, -0.085 + 0.006, -0.045), Vector3(1.0, 1.0, 0.12), Vector3(-PI * 0.5, 0, 0))
+	_foot[s] = f_bone
 
 # --- Posing ---
 

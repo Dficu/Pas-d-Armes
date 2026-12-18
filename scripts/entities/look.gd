@@ -3,10 +3,23 @@ extends RefCounted
 ## Visual style presets (lighting, sky, colour grading, outlines). Visual only.
 ## Switch in game with F6 or start with  -- --look=<name>.
 
-const ORDER := ["overcast", "day", "golden", "storybook", "moody"]
+const ORDER := ["albion", "overcast", "day", "golden", "storybook", "moody"]
 ## Keys a preset may leave out.
-const DEFAULTS := {"pbr": false, "hdri": "", "sky_energy": 1.0, "ssr": false, "vignette": 0.0}
+const DEFAULTS := {"pbr": false, "hdri": "", "sky_energy": 1.0, "ssr": false, "vignette": 0.0,
+	"soft_tex": false, "ground_calm": 0.9, "ground_tint": Color(0.82, 0.82, 0.8), "steel_rough": 1.0}
 const PRESETS := {
+	# Lightly storybook, Albion-like: real lighting and materials, but the
+	# scanned textures are softened into colour patches (no pebble detail).
+	"albion": {
+		"title": "Albion (soft, lightly storybook)", "pbr": true, "ssr": true, "soft_tex": true,
+		"hdri": "res://assets/hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr", "sky_energy": 0.85,
+		"sun_rot": Vector3(-50, -35, 0), "sun_color": Color(1.0, 0.93, 0.8), "sun_energy": 1.45,
+		"ambient": Color(0.7, 0.75, 0.85), "ambient_energy": 0.6,
+		"sky_top": Color(0.45, 0.58, 0.78), "sky_horizon": Color(0.75, 0.8, 0.85), "ground_horizon": Color(0.42, 0.46, 0.4),
+		"fog": Color(0.6, 0.68, 0.78), "fog_density": 0.008, "saturation": 1.08, "contrast": 1.06, "exposure": 1.0,
+		"shade": Color(0.5, 0.55, 0.75), "outline": false, "vignette": 0.35,
+		"ground_calm": 0.4, "ground_tint": Color(0.95, 0.98, 0.84), "steel_rough": 1.5,
+	},
 	"overcast": {
 		"title": "Overcast, grim (realistic PBR)", "pbr": true, "ssr": true,
 		"hdri": "res://assets/hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr", "sky_energy": 0.55,
@@ -50,7 +63,7 @@ const PRESETS := {
 	},
 }
 
-static var current := "overcast"
+static var current := "albion"
 static var arg_applied := false
 
 

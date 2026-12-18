@@ -221,6 +221,7 @@ func _progress(k: KnightState) -> float:
 # follow-through instead of snapping between key poses. ---
 
 const SUB_DT := 1.0 / 240.0
+const POSE_DROP := 0.09
 
 static func _spring3(x: Vector3, v: Vector3, target: Vector3, freq: float, zeta: float, dt: float) -> Array:
 	var w := TAU * freq
@@ -490,7 +491,8 @@ func _animate_sword(k: KnightState) -> void:
 				glow_col = CombatConfig.DIR_COLORS[k.block_dir]
 				freq = 10.0
 				zeta = 0.7
-	var tpos: Vector3 = target[0] + Vector3(0, _hand_bob, 0)
+	# Poses were authored for longer legs: shift them down to the shoulders.
+	var tpos: Vector3 = target[0] + Vector3(0, _hand_bob - POSE_DROP, 0)
 	var tq := Quaternion(Vector3.UP, deg_to_rad(target[1])) * Quaternion(Vector3.RIGHT, deg_to_rad(target[2]))
 	_twist_target = target[3]
 	if not _pose_ready:

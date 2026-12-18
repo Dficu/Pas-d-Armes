@@ -13,11 +13,33 @@ static var _noise: NoiseTexture2D
 
 
 static func tex(id: String, kind := "diff") -> Texture2D:
-	var key := id + ":" + kind
+	var key := id + ":" + kind + (":soft" if Look.get_value("soft_tex") else "")
 	if not _tex.has(key):
 		var path := "res://assets/textures/%s/%s_%s_1k.jpg" % [id, id, kind]
-		_tex[key] = load(path) if ResourceLoader.exists(path) else null
+		var t: Texture2D = load(path) if ResourceLoader.exists(path) else null
+		_tex[key] = soften(t) if t != null and Look.get_value("soft_tex") else t
 	return _tex[key]
+
+## Hand-painted feel from a photo texture: shrink it so only soft colour
+## patches remain (bilinear magnification does the painting).
+static func soften(t: Texture2D, size := 96) -> Texture2D:
+	if t == null:
+		return null
+	var key := "soft:%d:%d" % [t.get_rid().get_id(), size]
+	if _tex.has(key):
+		return _tex[key]
+	var img := t.get_image()
+	if img == null:
+		return t
+	img = img.duplicate()
+	if img.is_compressed():
+		img.decompress()
+	img.clear_mipmaps()
+	img.resize(size, size, Image.INTERPOLATE_LANCZOS)
+	img.generate_mipmaps()
+	var out := ImageTexture.create_from_image(img)
+	_tex[key] = out
+	return out
 
 static func noise() -> NoiseTexture2D:
 	if _noise == null:
@@ -80,7 +102,7 @@ static func painted_tex(id: String, color: Color, scale := 1.0, mode := 1, lod :
 
 static func steel(color: Color, shine := 0.9) -> Material:
 	if pbr():
-		return _metal(color.lightened(0.55), lerpf(0.36, 0.2, clampf(shine, 0.0, 1.0)))
+		return _metal(color.lightened(0.55), lerpf(0.36, 0.2, clampf(shine, 0.0, 1.0)) * float(Look.get_value("steel_rough")))
 	return painted(color, {"spec": shine, "spec_size": 0.94, "rim": 0.18, "grad": 0.5, "sat": 1.05})
 
 static func mail() -> Material:
@@ -157,7 +179,13 @@ static func foliage(src: Material, base: Color, tip: Color, height: float, detai
 ## Scanned prop re-shaded as paint: its own texture, blurred and saturated.
 static func painted_prop(src: Material) -> Material:
 	if pbr():
-		return src
+		var sm := src as StandardMaterial3D
+		if sm == null or not Look.get_value("soft_tex"):
+			return src
+		var m := sm.duplicate() as StandardMaterial3D
+		m.albedo_texture = soften(sm.albedo_texture, 128)
+		m.normal_scale = 0.35
+		return m
 	var std := src as StandardMaterial3D
 	if std == null:
 		return src
@@ -198,6 +226,10 @@ static func _metal(color: Color, rough: float) -> StandardMaterial3D:
 	m.albedo_color = color
 	m.metallic = 0.85
 	m.metallic_specular = 0.7
+	if Look.get_value("soft_tex"):
+		# Clean, painted-looking steel.
+		m.roughness = clampf(rough, 0.0, 1.0)
+		return m
 	m.roughness = clampf(rough * 1.6, 0.0, 1.0)
 	m.roughness_texture = noise()
 	m.uv1_triplanar = true
