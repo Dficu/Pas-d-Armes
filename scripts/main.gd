@@ -10,7 +10,7 @@ signal audio_event(type: String, data: Dictionary)   # placeholder hook for soun
 
 enum Mode { LIVE, REPLAY }
 
-const HELP := "WASD move (camera-relative, you always face the opponent)  ·  LMB hold + gesture + release: attack (↑ overhead  ← → cut  ↓ thrust)  ·  RMB hold + gesture: block  ·  Shift roll  ·  Space dash\nR restart  ·  P replay  ·  T dummy/AI  ·  F1 debug  ·  F2 AI level  ·  F3 camera (shoulder / top)  ·  F4 parry mode  ·  F6 graphics style"
+const HELP := "WASD move (camera-relative, you always face the opponent)  ·  LMB hold + gesture + release: attack (↑ overhead  ← → cut  ↓ thrust)  ·  RMB hold + gesture: block  ·  Shift roll  ·  Space dash\nR restart  ·  P replay  ·  T dummy/AI  ·  F1 debug  ·  F2 AI level  ·  F3 camera (shoulder / top)  ·  F4 parry mode"
 
 var sim: CombatSim
 var ai: AIController
@@ -37,13 +37,6 @@ var _shot_time := 0.0
 
 
 func _ready() -> void:
-	# The visual style must be known before the arena and knights are built.
-	# Only the first launch reads --look, so F6 cycling survives scene reloads.
-	if not Look.arg_applied:
-		Look.arg_applied = true
-		for arg in OS.get_cmdline_user_args():
-			if arg.begins_with("--look=") and Look.PRESETS.has(arg.substr(7)):
-				Look.current = arg.substr(7)
 	if "--selftest" in OS.get_cmdline_user_args():
 		_selftest()
 		return
@@ -161,10 +154,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		start_match()
 	elif event.is_action_pressed("toggle_camera"):
 		_rig.next_mode()
-	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F6:
-		# Visual style preset: rebuild the scene with the next Look.
-		Look.next()
-		get_tree().reload_current_scene()
 	elif event.is_action_pressed("toggle_parry_mode"):
 		_input.parry_mode = "diagonal" if _input.parry_mode == "rmb" else "rmb"
 		_hud.set_status("Parry mode: %s" % ("LMB diagonal gesture ↖ ↗" if _input.parry_mode == "diagonal" else "RMB block"))

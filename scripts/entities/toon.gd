@@ -1,33 +1,7 @@
 class_name Toon
 extends RefCounted
-## Material and mesh helpers for the placeholder look (toon shading + outline).
-
-const OUTLINE_COLOR := Color(0.13, 0.11, 0.16)
-
-
-static func mat(color: Color, outline := true, outline_width := 0.022) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	m.specular_mode = BaseMaterial3D.SPECULAR_TOON
-	m.roughness = 0.75
-	if outline:
-		var o := StandardMaterial3D.new()
-		o.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		o.albedo_color = OUTLINE_COLOR
-		o.cull_mode = BaseMaterial3D.CULL_FRONT
-		o.grow = true
-		o.grow_amount = outline_width
-		m.next_pass = o
-	return m
-
-## Polished armour: toon shading with a crisp specular highlight.
-static func metal(color: Color, outline_width := 0.018) -> StandardMaterial3D:
-	var m := mat(color, true, outline_width)
-	m.metallic = 0.45
-	m.metallic_specular = 0.6
-	m.roughness = 0.3
-	return m
+## Mesh helpers (primitives, telegraph sectors and strips) and unshaded
+## overlay materials.
 
 static func flat(color: Color, transparent := true, vertex_colors := false) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
