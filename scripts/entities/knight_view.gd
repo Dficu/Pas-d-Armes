@@ -42,6 +42,7 @@ var _foot_w := [Vector3.ZERO, Vector3.ZERO]   # planted feet, world space
 var _step_from := [Vector3.ZERO, Vector3.ZERO]
 var _step_t := [-1.0, -1.0]                    # < 0: planted
 var _feet_ready := false
+var _last_foot := 1
 var _body_x := Vector3.ZERO                    # spring: lean, crouch, twist
 var _body_v := Vector3.ZERO
 var _twist_target := 0.0
@@ -339,12 +340,17 @@ func _animate_body(k: KnightState) -> void:
 
 ## Feet stay planted in the world and step when the body has moved or turned
 ## too far from them: no sliding, natural steps when turning on the spot.
+## Strict alternation (a foot only lifts once the other is down), cadence and
+## stride from the speed, and the feet never cross (side-stepping).
 func _step_feet(xf: Transform3D, sf: float, delta: float) -> Array:
-	var stance_idle := [Vector3(-0.14, 0, -0.17), Vector3(0.16, 0, 0.16)]
-	var lead := Vector3(_vel.x, 0, _vel.y) * 0.17
+	var stance_idle := [Vector3(-0.13, 0, -0.14), Vector3(0.15, 0, 0.15)]
+	var local_v := xf.basis.inverse() * Vector3(_vel.x, 0, _vel.y)
+	var lateral := absf(local_v.x) / maxf(local_v.length(), 0.001) if sf > 0.05 else 0.0
+	var dur := lerpf(0.3, 0.21, sf) * lerpf(1.0, 0.8, lateral)
+	var lead := Vector3(_vel.x, 0, _vel.y) * dur * 0.5
 	var desired := [Vector3.ZERO, Vector3.ZERO]
 	for s in 2:
-		var st: Vector3 = (stance_idle[s] as Vector3).lerp(Vector3(-0.12 if s == 0 else 0.12, 0, 0), sf)
+		var st: Vector3 = (stance_idle[s] as Vector3).lerp(Vector3(-0.13 if s == 0 else 0.13, 0, 0), sf)
 		desired[s] = xf * st + lead
 		desired[s].y = 0.0
 	if not _feet_ready:
@@ -352,35 +358,37 @@ func _step_feet(xf: Transform3D, sf: float, delta: float) -> Array:
 			_foot_w[s] = desired[s]
 			_step_t[s] = -1.0
 		_feet_ready = true
-	var dur := lerpf(0.26, 0.15, sf)
-	var thresh := lerpf(0.13, 0.04, sf)
-	# Start at most one new step per frame: the foot that is furthest off.
-	var pick := -1
-	var worst := thresh
-	for s in 2:
-		if _step_t[s] >= 0.0:
-			continue
-		var other := 1 - s
-		if _step_t[other] >= 0.0 and _step_t[other] < 0.55:
-			continue
-		var e := Vector2(_foot_w[s].x - desired[s].x, _foot_w[s].z - desired[s].z).length()
-		if e > worst:
-			worst = e
-			pick = s
-	if pick >= 0:
-		_step_from[pick] = _foot_w[pick]
-		_step_t[pick] = 0.0
+	var thresh := lerpf(0.12, 0.05, sf)
+	if _step_t[0] < 0.0 and _step_t[1] < 0.0:
+		var err := [0.0, 0.0]
+		for s in 2:
+			err[s] = Vector2(_foot_w[s].x - desired[s].x, _foot_w[s].z - desired[s].z).length()
+		# Alternate: the foot that did not step last goes first if it needs to.
+		var first := 1 - _last_foot
+		var pick := -1
+		if err[first] > thresh:
+			pick = first
+		elif err[1 - first] > thresh:
+			pick = 1 - first
+		if pick >= 0:
+			_step_from[pick] = _foot_w[pick]
+			_step_t[pick] = 0.0
+			_last_foot = pick
 	var lifts := [0.0, 0.0]
+	var inv := xf.affine_inverse()
 	for s in 2:
 		if _step_t[s] >= 0.0:
 			_step_t[s] += delta / dur
 			var u := clampf(_step_t[s], 0.0, 1.0)
 			_foot_w[s] = (_step_from[s] as Vector3).lerp(desired[s], smoothstep(0.0, 1.0, u))
-			lifts[s] = sin(PI * u) * lerpf(0.07, 0.13, sf)
+			lifts[s] = sin(PI * u) * lerpf(0.06, 0.11, sf)
 			if _step_t[s] >= 1.0:
 				_step_t[s] = -1.0
-		_feet[s] = xf.affine_inverse() * (_foot_w[s] as Vector3)
-		_feet[s].y = 0.0
+		var lf: Vector3 = inv * (_foot_w[s] as Vector3)
+		lf.y = 0.0
+		# Never let the feet cross under the body.
+		lf.x = minf(lf.x, -0.06) if s == 0 else maxf(lf.x, 0.06)
+		_feet[s] = lf
 	return lifts
 
 # Sword pose: [right hand position, yaw degrees, pitch degrees, torso twist]

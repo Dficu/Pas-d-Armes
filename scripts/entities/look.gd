@@ -5,15 +5,15 @@ extends RefCounted
 
 const ORDER := ["overcast", "day", "golden", "storybook", "moody"]
 ## Keys a preset may leave out.
-const DEFAULTS := {"pbr": false, "hdri": "", "sky_energy": 1.0, "ssr": false}
+const DEFAULTS := {"pbr": false, "hdri": "", "sky_energy": 1.0, "ssr": false, "vignette": 0.0}
 const PRESETS := {
 	"overcast": {
-		"title": "Overcast (realistic PBR)", "pbr": true, "ssr": true,
-		"hdri": "res://assets/hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr", "sky_energy": 1.0,
-		"sun_rot": Vector3(-48, -28, 0), "sun_color": Color(0.94, 0.95, 1.0), "sun_energy": 1.25,
-		"ambient": Color(0.70, 0.76, 0.86), "ambient_energy": 0.55,
-		"sky_top": Color(0.55, 0.62, 0.72), "sky_horizon": Color(0.78, 0.82, 0.86), "ground_horizon": Color(0.50, 0.52, 0.50),
-		"fog": Color(0.72, 0.77, 0.83), "fog_density": 0.007, "saturation": 0.92, "contrast": 1.06, "exposure": 1.0,
+		"title": "Overcast, grim (realistic PBR)", "pbr": true, "ssr": true,
+		"hdri": "res://assets/hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr", "sky_energy": 0.55,
+		"sun_rot": Vector3(-40, -32, 0), "sun_color": Color(0.86, 0.89, 0.98), "sun_energy": 1.0,
+		"ambient": Color(0.62, 0.68, 0.80), "ambient_energy": 0.45,
+		"sky_top": Color(0.40, 0.45, 0.52), "sky_horizon": Color(0.60, 0.63, 0.67), "ground_horizon": Color(0.36, 0.38, 0.37),
+		"fog": Color(0.46, 0.5, 0.56), "fog_density": 0.014, "saturation": 0.82, "contrast": 1.14, "exposure": 0.9, "vignette": 0.55,
 		"shade": Color(0.5, 0.55, 0.7), "outline": false,
 	},
 	"day": {

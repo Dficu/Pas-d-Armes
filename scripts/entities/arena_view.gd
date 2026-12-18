@@ -130,11 +130,12 @@ func _build_environment_pbr() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = Look.get_value("exposure")
 	env.ssao_enabled = true
-	env.ssao_radius = 0.9
-	env.ssao_intensity = 1.6
-	env.ssao_detail = 0.6
-	env.ssil_enabled = true
-	env.ssil_intensity = 0.6
+	# Soft, low-frequency occlusion only: high detail AO and SSIL read as grain.
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 1.4
+	env.ssao_detail = 0.2
+	env.ssao_sharpness = 0.9
+	env.ssil_enabled = false
 	env.ssr_enabled = Look.get_value("ssr")
 	env.ssr_max_steps = 48
 	env.ssr_fade_in = 0.1
@@ -163,12 +164,31 @@ func _build_environment_pbr() -> void:
 	sun.shadow_bias = 0.03
 	sun.shadow_normal_bias = 1.2
 	sun.shadow_opacity = 0.9
+	_add_vignette(Look.get_value("vignette"))
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = 40.0
 	sun.directional_shadow_split_1 = 0.08
 	sun.directional_shadow_split_2 = 0.2
 	sun.directional_shadow_split_3 = 0.45
 	add_child(sun)
+
+## Darkened corners (screen overlay) for a heavier mood.
+func _add_vignette(strength: float) -> void:
+	if strength <= 0.0:
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = 0
+	add_child(layer)
+	var rect := ColorRect.new()
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = "shader_type canvas_item;\nuniform float strength = 0.5;\nvoid fragment() {\n\tvec2 d = (UV - 0.5) * vec2(1.25, 1.0);\n\tfloat v = smoothstep(0.35, 0.85, length(d));\n\tCOLOR = vec4(0.02, 0.025, 0.035, v * strength);\n}\n"
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("strength", strength)
+	rect.material = m
+	layer.add_child(rect)
 
 # --- Ground ---
 
@@ -252,14 +272,14 @@ func _build_ground_pbr() -> void:
 func _build_debris() -> void:
 	var leaf_tex := _leaf_texture()
 	var leaf := QuadMesh.new()
-	leaf.size = Vector2(0.06, 0.09)
+	leaf.size = Vector2(0.08, 0.12)
 	leaf.orientation = PlaneMesh.FACE_Y
 	var twig := BoxMesh.new()
 	twig.size = Vector3(0.012, 0.01, 0.16)
 	var kinds := [
-		[leaf, 900, Color(0.42, 0.3, 0.17)], [leaf, 700, Color(0.58, 0.4, 0.2)],
-		[leaf, 600, Color(0.3, 0.26, 0.18)], [leaf, 300, Color(0.62, 0.5, 0.26)],
-		[twig, 450, Color(0.32, 0.25, 0.19)]]
+		[leaf, 380, Color(0.36, 0.26, 0.15)], [leaf, 300, Color(0.5, 0.35, 0.18)],
+		[leaf, 260, Color(0.26, 0.22, 0.16)], [leaf, 120, Color(0.55, 0.44, 0.24)],
+		[twig, 220, Color(0.28, 0.22, 0.17)]]
 	for kd in kinds:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = kd[2]
@@ -269,6 +289,7 @@ func _build_debris() -> void:
 			m.albedo_texture = leaf_tex
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 			m.alpha_scissor_threshold = 0.5
+			m.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = kd[0]

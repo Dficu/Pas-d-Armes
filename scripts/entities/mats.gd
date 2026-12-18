@@ -118,7 +118,7 @@ static func cloth(color: Color) -> Material:
 
 static func leather(tint := Color(0.5, 0.32, 0.2)) -> Material:
 	if pbr():
-		return _std(tint.lightened(0.25), {"tex": tex("brown_leather"), "id": "brown_leather", "mode": 1, "scale": 4.0, "rough": 0.6})
+		return _std(tint.lightened(0.45), {"tex": tex("brown_leather"), "id": "brown_leather", "mode": 1, "scale": 4.0, "rough": 0.6})
 	return painted(tint, {"grad": 0.35, "spec": 0.25, "spec_size": 0.8})
 
 static func plain(color: Color, _rough := 0.8) -> Material:
@@ -192,12 +192,16 @@ static func _std(color: Color, opts := {}) -> StandardMaterial3D:
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return m
 
+## Worn steel: low-frequency roughness variation breaks up the reflections.
 static func _metal(color: Color, rough: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
-	m.metallic = 0.78
+	m.metallic = 0.85
 	m.metallic_specular = 0.7
-	m.roughness = rough
+	m.roughness = clampf(rough * 1.6, 0.0, 1.0)
+	m.roughness_texture = noise()
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3.ONE * 2.0
 	return m
 
 ## The scan's own material, cut out by its alpha and lit from both sides.
@@ -208,6 +212,7 @@ static func _scan_foliage(src: Material) -> Material:
 	var m := std.duplicate() as StandardMaterial3D
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	m.alpha_scissor_threshold = 0.3
+	m.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.backlight_enabled = true
 	m.backlight = Color(0.25, 0.3, 0.15)
