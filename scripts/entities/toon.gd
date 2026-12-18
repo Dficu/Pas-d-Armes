@@ -21,6 +21,14 @@ static func mat(color: Color, outline := true, outline_width := 0.022) -> Standa
 		m.next_pass = o
 	return m
 
+## Polished armour: toon shading with a crisp specular highlight.
+static func metal(color: Color, outline_width := 0.018) -> StandardMaterial3D:
+	var m := mat(color, true, outline_width)
+	m.metallic = 0.45
+	m.metallic_specular = 0.6
+	m.roughness = 0.3
+	return m
+
 static func flat(color: Color, transparent := true, vertex_colors := false) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

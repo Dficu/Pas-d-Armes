@@ -14,7 +14,7 @@ Command line extras (after `--`):
 |---|---|
 | `--selftest` (with `--headless`) | AI vs AI for 2 minutes of game time, then checks the input replay and a mid-match snapshot reload tick by tick. Prints `SELFTEST OK`. |
 | `--demo` | An AI also drives the blue knight (watch AI vs AI). |
-| `--training` | Start against the training dummy. |
+| `--training` | Start against the training dummy (the default; T switches to the AI). |
 | `--debug` | Start with the debug overlay on. |
 | `--shot=PATH:SECONDS` | Save a screenshot after N seconds and quit. |
 
@@ -29,7 +29,7 @@ Command line extras (after `--`):
 | Feint | Press RMB early in your own windup |
 | Roll / dash | Shift / Space (dash can cancel attack recovery once per combo) |
 | Restart / replay | R / P |
-| Dummy or AI | T |
+| Training dummy or AI | T (the game starts with the dummy) |
 | Debug overlay | F1 |
 | AI difficulty / camera projection / parry mode | F2 / F3 / F4 |
 

@@ -17,7 +17,7 @@ var ai: AIController
 var replay: Replay
 var playback: Replay
 var mode := Mode.LIVE
-var training := false
+var training := true   # start against the training dummy (T switches to the AI)
 var difficulty: String = CombatConfig.AI_DEFAULT_DIFFICULTY
 var ai_seed := 0
 var debug := false

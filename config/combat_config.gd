@@ -138,7 +138,7 @@ const AI_DIFFICULTIES := {
 # --- Camera (visual only) ---
 const CAMERA_PITCH_DEG := 55.0
 const CAMERA_ORTHOGRAPHIC := true
-const CAMERA_MIN_DIST := 9.0
+const CAMERA_MIN_DIST := 7.5
 const CAMERA_DIST_PER_M := 0.8
 
 
