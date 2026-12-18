@@ -136,10 +136,10 @@ const AI_DIFFICULTIES := {
 }
 
 # --- Camera (visual only) ---
-const CAMERA_PITCH_DEG := 55.0
+const CAMERA_PITCH_DEG := 42.0
 const CAMERA_ORTHOGRAPHIC := true
-const CAMERA_MIN_DIST := 7.5
-const CAMERA_DIST_PER_M := 0.8
+const CAMERA_MIN_DIST := 6.5
+const CAMERA_DIST_PER_M := 0.75
 
 
 ## Attack data converted to ticks, built once.

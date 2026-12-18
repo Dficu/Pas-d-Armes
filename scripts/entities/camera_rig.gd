@@ -37,7 +37,7 @@ func parry_zoom() -> void:
 func follow(a: Vector3, b: Vector3, delta: float, snap := false) -> void:
 	var mid := (a + b) * 0.5
 	var sep := Vector2(a.x - b.x, a.z - b.z).length()
-	var want := maxf(CombatConfig.CAMERA_MIN_DIST, 6.0 + sep * CombatConfig.CAMERA_DIST_PER_M)
+	var want := maxf(CombatConfig.CAMERA_MIN_DIST, 4.5 + sep * CombatConfig.CAMERA_DIST_PER_M)
 	var k := 1.0 if snap else 1.0 - exp(-delta * 5.0)
 	_focus = _focus.lerp(mid, k)
 	_dist = lerpf(_dist, want, k)

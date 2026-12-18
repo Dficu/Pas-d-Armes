@@ -45,6 +45,11 @@ func draw(sim: CombatSim) -> void:
 			_arc(k.pos, k.forward(), r + 0.25, deg_to_rad(CombatConfig.FRONT_ARC_DEG), Color(0.2, 1, 0.3) if parry_open else Color(0.9, 0.9, 0.3))
 	for c in CombatConfig.COLUMNS:
 		_circle(c, CombatConfig.COLUMN_RADIUS, Color(1, 1, 1, 0.5))
+	# 1 m grid to judge distances.
+	var h := int(CombatConfig.ARENA_HALF)
+	for i in range(-h, h + 1):
+		_line(Vector2(i, -h), Vector2(i, h), Color(1, 1, 1, 0.12))
+		_line(Vector2(-h, i), Vector2(h, i), Color(1, 1, 1, 0.12))
 	var lim := CombatConfig.ARENA_HALF - CombatConfig.WALL_THICKNESS
 	var pts := [Vector2(-lim, -lim), Vector2(lim, -lim), Vector2(lim, lim), Vector2(-lim, lim)]
 	for i in 4:
