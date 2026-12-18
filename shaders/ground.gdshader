@@ -14,6 +14,7 @@ uniform sampler2D mud_normal : hint_normal, filter_linear_mipmap_anisotropic, re
 uniform sampler2D mud_rough : hint_roughness_gray, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D wear_mask : filter_linear, repeat_disable;
 uniform sampler2D noise_tex : filter_linear, repeat_enable;
+uniform sampler2D puddle_noise : filter_linear, repeat_enable;
 uniform float grass_tile = 0.45;   // repeats per metre
 uniform float mud_tile = 0.55;
 uniform float field_size = 20.0;
@@ -53,8 +54,22 @@ void fragment() {
 	// Height-aware blend: mud shows first in its low spots.
 	float m = smoothstep(0.62, 0.82, wear + (n - 0.5) * 0.35 + (0.5 - mud_h) * 0.25);
 
-	ALBEDO = mix(g, mud, m);
-	NORMAL_MAP = mix(gn, texture(mud_normal, muv2).rgb, m);
-	ROUGHNESS = mix(gr, mud_h, m);
-	SPECULAR = 0.3;
+	vec3 alb = mix(g, mud, m);
+	vec3 nm = mix(gn, texture(mud_normal, muv2).rgb, m);
+	float rough = mix(gr, mud_h, m);
+
+	// Puddles in the trodden mud: dark wet rim, then still reflective water.
+	float pn = texture(puddle_noise, wpos.xz * 0.05).r + (0.5 - mud_h) * 0.12;
+	float wet = smoothstep(0.6, 0.66, pn) * m;
+	float water = smoothstep(0.66, 0.69, pn) * m;
+	alb *= mix(1.0, 0.55, wet);
+	rough = mix(rough, 0.35, wet);
+	alb = mix(alb, alb * 0.35 + vec3(0.02, 0.025, 0.03), water);
+	rough = mix(rough, 0.02, water);
+	nm = mix(nm, vec3(0.5, 0.5, 1.0), water);
+
+	ALBEDO = alb;
+	NORMAL_MAP = nm;
+	ROUGHNESS = rough;
+	SPECULAR = mix(0.3, 0.6, water);
 }

@@ -31,7 +31,8 @@ Command line extras (after `--`):
 | Restart / replay | R / P |
 | Training dummy or AI | T (the game starts with the dummy) |
 | Debug overlay | F1 |
-| AI difficulty / camera projection / parry mode | F2 / F3 / F4 |
+| AI difficulty / camera (shoulder, top, top ortho) / parry mode | F2 / F3 / F4 |
+| Graphics style (overcast PBR, painted day / golden / storybook / moody) | F6 |
 
 A side cut from the attacker's left arrives at the defender's right, so it is blocked with → (and vice versa). Overheads and thrusts are blocked with ↑ and ↓. Switch this with `BLOCK_MIRRORED` in the config.
 

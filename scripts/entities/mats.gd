@@ -1,7 +1,9 @@
 class_name Mats
 extends RefCounted
-## Hand-painted material library (WoW / Torchlight style). Textures from
-## assets/ are only used blurred, as brush texture under painted colour.
+## Material library. Two families, chosen by the Look preset:
+##  - PBR (Look "pbr"): StandardMaterial3D with the scanned CC0 textures and
+##    normal maps, metal that reflects the HDRI sky (default "overcast" look);
+##  - painted (WoW / Torchlight style): custom light model, textures blurred.
 
 const PAINTED := preload("res://shaders/painted.gdshader")
 const FOLIAGE := preload("res://shaders/foliage_painted.gdshader")
@@ -34,7 +36,9 @@ static func noise() -> NoiseTexture2D:
 ## Painted surface. opts: tex (Texture2D), mode (1 local, 2 world triplanar, 3 UV),
 ## scale, lod, tex_strength, grad (strength), lo/hi (gradient local heights),
 ## spec, spec_size, rim, sat, noise.
-static func painted(color: Color, opts := {}) -> ShaderMaterial:
+static func painted(color: Color, opts := {}) -> Material:
+	if pbr():
+		return _std(color, opts)
 	var m := ShaderMaterial.new()
 	m.shader = PAINTED
 	m.set_shader_parameter("color", color)
@@ -67,31 +71,59 @@ static func _outline(width: float) -> StandardMaterial3D:
 	o.grow_amount = width
 	return o
 
-static func painted_tex(id: String, color: Color, scale := 1.0, mode := 1, lod := 2.5, extra := {}) -> ShaderMaterial:
-	var opts := {"tex": tex(id), "mode": mode, "scale": scale, "lod": lod}
+static func painted_tex(id: String, color: Color, scale := 1.0, mode := 1, lod := 2.5, extra := {}) -> Material:
+	var opts := {"tex": tex(id), "id": id, "mode": mode, "scale": scale, "lod": lod}
 	opts.merge(extra, true)
 	return painted(color, opts)
 
 # --- Character materials ---
 
-static func steel(color: Color, shine := 0.9) -> ShaderMaterial:
+static func steel(color: Color, shine := 0.9) -> Material:
+	if pbr():
+		return _metal(color.lightened(0.55), lerpf(0.36, 0.2, clampf(shine, 0.0, 1.0)))
 	return painted(color, {"spec": shine, "spec_size": 0.94, "rim": 0.18, "grad": 0.5, "sat": 1.05})
 
-static func mail() -> ShaderMaterial:
+static func mail() -> Material:
+	if pbr():
+		var mm := _metal(Color(0.5, 0.52, 0.56), 0.5)
+		mm.normal_enabled = true
+		mm.normal_texture = tex("fabric_pattern_05", "nor_gl")
+		mm.normal_scale = 1.6
+		mm.uv1_triplanar = true
+		mm.uv1_scale = Vector3.ONE * 14.0
+		return mm
 	return painted(Color(0.46, 0.5, 0.58), {"spec": 0.5, "spec_size": 0.8, "rim": 0.15, "grad": 0.45, "noise": 0.35})
 
-static func gold() -> ShaderMaterial:
+static func gold() -> Material:
+	if pbr():
+		return _metal(Color(0.95, 0.74, 0.38), 0.3)
 	return painted(Color(0.95, 0.72, 0.28), {"spec": 1.0, "spec_size": 0.92, "rim": 0.18, "grad": 0.45, "sat": 1.1})
 
-static func cloth(color: Color) -> ShaderMaterial:
+static func cloth(color: Color) -> Material:
+	if pbr():
+		var c := _std(color, {"rough": 0.92})
+		c.normal_enabled = true
+		c.normal_texture = tex("fabric_pattern_05", "nor_gl")
+		c.normal_scale = 0.6
+		c.uv1_triplanar = true
+		c.uv1_scale = Vector3.ONE * 5.0
+		c.rim_enabled = true
+		c.rim = 0.25
+		c.rim_tint = 0.6
+		c.cull_mode = BaseMaterial3D.CULL_DISABLED
+		return c
 	var m := painted(color, {"grad": 0.4, "rim": 0.1, "sat": 1.3})
 	m.render_priority = 0
 	return m
 
-static func leather(tint := Color(0.5, 0.32, 0.2)) -> ShaderMaterial:
+static func leather(tint := Color(0.5, 0.32, 0.2)) -> Material:
+	if pbr():
+		return _std(tint.lightened(0.25), {"tex": tex("brown_leather"), "id": "brown_leather", "mode": 1, "scale": 4.0, "rough": 0.6})
 	return painted(tint, {"grad": 0.35, "spec": 0.25, "spec_size": 0.8})
 
-static func plain(color: Color, _rough := 0.8) -> ShaderMaterial:
+static func plain(color: Color, _rough := 0.8) -> Material:
+	if pbr():
+		return _std(color, {"rough": _rough})
 	return painted(color, {"grad": 0.2, "rim": 0.05, "outline": false})
 
 ## The sword blade keeps a StandardMaterial: its glow is driven per frame.
@@ -108,6 +140,8 @@ static func blade() -> StandardMaterial3D:
 
 ## Painted foliage using the scan's alpha as silhouette.
 static func foliage(src: Material, base: Color, tip: Color, height: float, detail := 0.25) -> Material:
+	if pbr():
+		return _scan_foliage(src)
 	var std := src as StandardMaterial3D
 	if std == null or std.albedo_texture == null:
 		return src
@@ -122,7 +156,59 @@ static func foliage(src: Material, base: Color, tip: Color, height: float, detai
 
 ## Scanned prop re-shaded as paint: its own texture, blurred and saturated.
 static func painted_prop(src: Material) -> Material:
+	if pbr():
+		return src
 	var std := src as StandardMaterial3D
 	if std == null:
 		return src
 	return painted(std.albedo_color, {"tex": std.albedo_texture, "mode": 3, "lod": 2.0, "grad": 0.3, "sat": 1.35, "lo": 0.0, "hi": 0.8})
+
+# --- PBR family ---
+
+static func pbr() -> bool:
+	return Look.get_value("pbr")
+
+## StandardMaterial3D equivalent of painted(): opts tex, id (for the normal
+## map), mode (1 local / 2 world triplanar, 3 UV), scale, rough, metal.
+static func _std(color: Color, opts := {}) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = opts.get("rough", 0.82)
+	m.metallic = opts.get("metal", 0.0)
+	var t: Texture2D = opts.get("tex", null)
+	if t != null:
+		# Painted colours were picked for textures brightened 1.6x.
+		m.albedo_color = Color(minf(color.r * 1.35, 1.0), minf(color.g * 1.35, 1.0), minf(color.b * 1.35, 1.0))
+		m.albedo_texture = t
+		var id: String = opts.get("id", "")
+		if id != "" and tex(id, "nor_gl") != null:
+			m.normal_enabled = true
+			m.normal_texture = tex(id, "nor_gl")
+		var mode: int = opts.get("mode", 1)
+		if mode != 3:
+			m.uv1_triplanar = true
+			m.uv1_world_triplanar = mode == 2
+			m.uv1_scale = Vector3.ONE * float(opts.get("scale", 1.0))
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+static func _metal(color: Color, rough: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.metallic = 0.78
+	m.metallic_specular = 0.7
+	m.roughness = rough
+	return m
+
+## The scan's own material, cut out by its alpha and lit from both sides.
+static func _scan_foliage(src: Material) -> Material:
+	var std := src as StandardMaterial3D
+	if std == null:
+		return src
+	var m := std.duplicate() as StandardMaterial3D
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.3
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.backlight_enabled = true
+	m.backlight = Color(0.25, 0.3, 0.15)
+	return m

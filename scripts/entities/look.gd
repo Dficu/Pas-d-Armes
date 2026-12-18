@@ -3,8 +3,19 @@ extends RefCounted
 ## Visual style presets (lighting, sky, colour grading, outlines). Visual only.
 ## Switch in game with F6 or start with  -- --look=<name>.
 
-const ORDER := ["day", "golden", "storybook", "moody"]
+const ORDER := ["overcast", "day", "golden", "storybook", "moody"]
+## Keys a preset may leave out.
+const DEFAULTS := {"pbr": false, "hdri": "", "sky_energy": 1.0, "ssr": false}
 const PRESETS := {
+	"overcast": {
+		"title": "Overcast (realistic PBR)", "pbr": true, "ssr": true,
+		"hdri": "res://assets/hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr", "sky_energy": 1.0,
+		"sun_rot": Vector3(-48, -28, 0), "sun_color": Color(0.94, 0.95, 1.0), "sun_energy": 1.25,
+		"ambient": Color(0.70, 0.76, 0.86), "ambient_energy": 0.55,
+		"sky_top": Color(0.55, 0.62, 0.72), "sky_horizon": Color(0.78, 0.82, 0.86), "ground_horizon": Color(0.50, 0.52, 0.50),
+		"fog": Color(0.72, 0.77, 0.83), "fog_density": 0.007, "saturation": 0.92, "contrast": 1.06, "exposure": 1.0,
+		"shade": Color(0.5, 0.55, 0.7), "outline": false,
+	},
 	"day": {
 		"title": "Heroic day",
 		"sun_rot": Vector3(-50, -35, 0), "sun_color": Color(1.0, 0.94, 0.82), "sun_energy": 1.3,
@@ -39,12 +50,13 @@ const PRESETS := {
 	},
 }
 
-static var current := "day"
+static var current := "overcast"
 static var arg_applied := false
 
 
 static func get_value(key: String) -> Variant:
-	return PRESETS[current][key]
+	var p: Dictionary = PRESETS[current]
+	return p[key] if p.has(key) else DEFAULTS[key]
 
 static func next() -> void:
 	current = ORDER[(ORDER.find(current) + 1) % ORDER.size()]

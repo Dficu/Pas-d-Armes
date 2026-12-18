@@ -10,7 +10,7 @@ signal audio_event(type: String, data: Dictionary)   # placeholder hook for soun
 
 enum Mode { LIVE, REPLAY }
 
-const HELP := "WASD move  ·  mouse aim  ·  LMB hold + gesture + release: attack (↑ overhead  ← → cut  ↓ thrust)  ·  RMB hold + gesture: block  ·  Shift roll  ·  Space dash\nR restart  ·  P replay  ·  T dummy/AI  ·  F1 debug  ·  F2 AI level  ·  F3 camera  ·  F4 parry mode  ·  F6 graphics style"
+const HELP := "WASD move (camera-relative, you always face the opponent)  ·  LMB hold + gesture + release: attack (↑ overhead  ← → cut  ↓ thrust)  ·  RMB hold + gesture: block  ·  Shift roll  ·  Space dash\nR restart  ·  P replay  ·  T dummy/AI  ·  F1 debug  ·  F2 AI level  ·  F3 camera (shoulder / top)  ·  F4 parry mode  ·  F6 graphics style"
 
 var sim: CombatSim
 var ai: AIController
@@ -107,7 +107,7 @@ func _physics_process(_delta: float) -> void:
 	if sim == null:
 		return
 	if mode == Mode.LIVE:
-		var p0 := _demo_ai.think(sim) if _demo_ai != null else _input.produce(sim.knights[0].pos)
+		var p0 := _demo_ai.think(sim) if _demo_ai != null else _input.produce(sim.knights[0].pos, sim.knights[1].pos)
 		var frames := [p0, InputFrame.new() if sim.training else ai.think(sim)]
 		sim.step(frames)
 		replay.record(frames, sim)
@@ -132,6 +132,7 @@ func _process(delta: float) -> void:
 			get_tree().quit()
 			_shot_path = ""
 	_rig.follow(_views[0].position, _views[1].position, delta)
+	_views[0]._label.visible = _rig.mode != CameraRig.Mode.SHOULDER
 	if mode == Mode.LIVE:
 		_views[0].set_preview(_input.preview_kind, _input.preview_dir)
 	else:
@@ -159,7 +160,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		difficulty = names[(names.find(difficulty) + 1) % names.size()]
 		start_match()
 	elif event.is_action_pressed("toggle_camera"):
-		_rig.set_orthographic(not _rig.orthographic)
+		_rig.next_mode()
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F6:
 		# Visual style preset: rebuild the scene with the next Look.
 		Look.next()
@@ -232,7 +233,7 @@ func _debug_text() -> String:
 	var lines := []
 	lines.append("tick %d   phase %s (%d)   hitstop %d   %s" % [sim.tick, CombatSim.PHASE_NAMES[sim.phase], sim.phase_tick, sim.freeze,
 		"REPLAY %d/%d" % [_replay_index, playback.length()] if mode == Mode.REPLAY else "LIVE rec %d" % replay.length()])
-	lines.append("checksum %x   parry mode %s   camera %s" % [sim.checksum() & 0xffffffff, _input.parry_mode, "ortho" if _rig.orthographic else "persp"])
+	lines.append("checksum %x   parry mode %s   camera %s" % [sim.checksum() & 0xffffffff, _input.parry_mode, CameraRig.Mode.keys()[_rig.mode].to_lower()])
 	lines.append("")
 	for k: KnightState in sim.knights:
 		var who := "P1" if k.id == 0 else ("DUMMY" if k.is_dummy else "AI")

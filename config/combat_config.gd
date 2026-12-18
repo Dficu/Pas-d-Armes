@@ -137,9 +137,17 @@ const AI_DIFFICULTIES := {
 
 # --- Camera (visual only) ---
 const CAMERA_PITCH_DEG := 42.0
-const CAMERA_ORTHOGRAPHIC := true
-const CAMERA_MIN_DIST := 6.5
-const CAMERA_DIST_PER_M := 0.75
+## Shoulder camera (default): behind the player, locked on the opponent.
+const CAMERA_SHOULDER_BACK := 3.1
+const CAMERA_SHOULDER_HEIGHT := 2.55
+const CAMERA_SHOULDER_LOOK_AHEAD := 2.6
+const CAMERA_SHOULDER_FOV := 50.0
+## Top-down camera (F3).
+const CAMERA_FOV := 30.0
+## Framed view height in metres: max(MIN_VIEW, VIEW_BASE + separation * VIEW_PER_M).
+const CAMERA_MIN_VIEW := 4.0
+const CAMERA_VIEW_BASE := 2.6
+const CAMERA_VIEW_PER_M := 0.62
 
 
 ## Attack data converted to ticks, built once.

@@ -1,6 +1,7 @@
 class_name KnightView
 extends Node3D
-## Displays one KnightState with placeholder chibi geometry built in code.
+## Displays one KnightState as a full-size armoured knight (KnightBody) with a
+## two-handed longsword; the dummy is a straw pell.
 ## Never changes the simulation: it only reads state and reacts to events.
 
 const STEEL := Color(0.64, 0.71, 0.84)
@@ -33,6 +34,13 @@ var _flash := 0.0
 var _shake := 0.0
 var _state: KnightState
 var _trail_cd := 0.0
+var _knight: KnightBody
+var _move_world := Vector2.ZERO
+var _move_local := Vector2.ZERO
+var _twist := 0.0
+var _lean := 0.0
+var _crouch := 0.0
+var _feet := [Vector3.ZERO, Vector3.ZERO]
 
 var vfx: Vfx
 
@@ -47,8 +55,12 @@ func _build() -> void:
 	_body.add_child(_knight_rig)
 	_dummy_rig = Node3D.new()
 	_body.add_child(_dummy_rig)
-	_build_knight(_knight_rig)
+	_knight = KnightBody.new()
+	_knight_rig.add_child(_knight)
+	_knight.build(team_color)
+	_meshes.append_array(_knight.parts)
 	_build_dummy(_dummy_rig)
+	_dummy_rig.scale = Vector3.ONE * 1.45
 
 	# Sword: hand -> yaw -> pitch -> blade along +Y.
 	_hand = Node3D.new()
@@ -60,13 +72,15 @@ func _build() -> void:
 	_blade_mat = Mats.blade()
 	var gold := Mats.gold()
 	var leather := Mats.leather(Color(0.55, 0.4, 0.3))
-	_part(_pitch, Toon.box(Vector3(0.07, 0.66, 0.022)), _blade_mat, Vector3(0, 0.45, 0))
-	_part(_pitch, Toon.box(Vector3(0.05, 0.08, 0.02)), _blade_mat, Vector3(0, 0.80, 0), Vector3(0.7, 1, 1), Vector3(0, 0, PI * 0.25))
-	_part(_pitch, Toon.box(Vector3(0.018, 0.5, 0.026)), Mats.steel(Color(0.6, 0.63, 0.7), 0.35), Vector3(0, 0.4, 0))
-	_part(_pitch, Toon.box(Vector3(0.26, 0.04, 0.05)), gold, Vector3(0, 0.11, 0))
-	_part(_pitch, Toon.cylinder(0.022, 0.15, 8), leather, Vector3(0, 0.02, 0))
-	_part(_pitch, Toon.sphere(0.035), gold, Vector3(0, -0.07, 0))
-	_part(_hand, Toon.sphere(0.065), Mats.steel(STEEL_DARK, 0.38), Vector3.ZERO, Vector3(1, 0.9, 1.15))
+	# Longsword, right hand at the origin, left hand GRIP_SPACING lower.
+	var dark := Mats.steel(Color(0.36, 0.38, 0.44), 0.5)
+	_part(_pitch, Shapes.lathe(Shapes.prof([0.026, 0.0, 0.025, 0.62, 0.019, 0.86, 0.0, 0.98]), 4), _blade_mat, Vector3(0, 0.1, 0), Vector3(1, 1, 0.22))
+	_part(_pitch, Shapes.lathe(Shapes.prof([0.007, 0.0, 0.007, 0.6, 0.0, 0.7]), 6), dark, Vector3(0, 0.12, 0), Vector3(1, 1, 2.4))
+	_part(_pitch, Shapes.lathe(Shapes.prof([0.016, -0.13, 0.022, -0.1, 0.022, 0.1, 0.016, 0.13]), 10), gold, Vector3(0, 0.08, 0), Vector3(1, 1, 1), Vector3(0, 0, PI * 0.5))
+	_part(_pitch, Toon.sphere(0.024), gold, Vector3(0.13, 0.085, 0))
+	_part(_pitch, Toon.sphere(0.024), gold, Vector3(-0.13, 0.085, 0))
+	_part(_pitch, Shapes.lathe(Shapes.prof([0.017, -0.2, 0.02, -0.12, 0.019, 0.0, 0.016, 0.06]), 12), leather, Vector3.ZERO)
+	_part(_pitch, Shapes.lathe(Shapes.prof([0.0, -0.27, 0.03, -0.25, 0.034, -0.225, 0.022, -0.2]), 16), gold, Vector3.ZERO, Vector3(1, 1, 0.6))
 
 	_flash_mat = Toon.flat(Color(1, 1, 1, 0))
 	for m in _meshes:
@@ -92,7 +106,7 @@ func _build() -> void:
 	# Block shield (half disc on the guarded side).
 	_shield_mat = Toon.flat(Color.WHITE, true, true)
 	_shield = MeshInstance3D.new()
-	_shield.mesh = Toon.half_disc(0.5)
+	_shield.mesh = Toon.half_disc(0.7)
 	_shield.material_override = _shield_mat
 	_shield.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_shield.visible = false
@@ -103,8 +117,8 @@ func _build() -> void:
 	_label.no_depth_test = true
 	_label.font_size = 40
 	_label.outline_size = 10
-	_label.pixel_size = 0.0045
-	_label.position = Vector3(0, 1.55, 0)
+	_label.pixel_size = 0.0028
+	_label.position = Vector3(0, 2.25, 0)
 	_label.modulate = team_color.lightened(0.35)
 	_label.text = display_name
 	add_child(_label)
@@ -114,8 +128,8 @@ func _build() -> void:
 	_info.no_depth_test = true
 	_info.font_size = 34
 	_info.outline_size = 10
-	_info.pixel_size = 0.0045
-	_info.position = Vector3(0, 2.0, 0)
+	_info.pixel_size = 0.0028
+	_info.position = Vector3(0, 2.65, 0)
 	add_child(_info)
 
 ## Called every simulation tick.
@@ -126,7 +140,9 @@ func sync_from(k: KnightState, snap := false) -> void:
 	_cur_pos = k.pos
 	_cur_facing = k.facing
 	if not snap:
-		_walk_phase += (_cur_pos - _prev_pos).length() * 9.0
+		var step := _cur_pos - _prev_pos
+		_walk_phase += step.length() * 4.6
+		_move_world = step * 60.0
 
 func flash(strength := 1.0) -> void:
 	_flash = maxf(_flash, strength)
@@ -179,86 +195,127 @@ func _progress(k: KnightState) -> float:
 	return clampf(float(k.state_tick) / maxf(1.0, k.state_len), 0.0, 1.0)
 
 func _animate_body(k: KnightState) -> void:
-	var sc := Vector3.ONE
-	var off := Vector3.ZERO
-	var rot := Vector3.ZERO
 	var t := _progress(k)
+	var delta := get_process_delta_time()
+	var lean := 0.0
+	var crouch := 0.0
+	var roll := 0.0
+	var fall := 0.0
 	match k.state:
-		KnightState.S.IDLE:
-			off.y = absf(sin(_walk_phase)) * 0.06
-			rot.z = sin(_walk_phase) * 0.06
-			if k.blocking:
-				sc = Vector3(1.05, 0.95, 1.05)
 		KnightState.S.WINDUP:
-			var e := ease(t, 0.4)
-			sc = Vector3(1.0 + 0.14 * e, 1.0 - 0.14 * e, 1.0 + 0.14 * e)
-			rot.x = -0.12 * e
+			lean = -0.06 * ease(t, 0.4)
+			crouch = 0.05 * ease(t, 0.4)
 		KnightState.S.ACTIVE:
-			sc = Vector3(0.9, 1.14, 0.9).lerp(Vector3.ONE, t)
-			rot.x = 0.22
+			lean = 0.2
+			crouch = 0.08
 		KnightState.S.RECOVERY:
-			# Exaggerated braking: overshoot forward, then settle.
-			var w := sin(t * PI) * (1.0 - t)
-			rot.x = 0.22 * (1.0 - t) + 0.15 * w
-			sc = Vector3(1.0 + 0.05 * w, 1.0 - 0.05 * w, 1.0 + 0.05 * w)
+			lean = 0.2 * (1.0 - t) + 0.06 * sin(t * PI)
+			crouch = 0.08 * (1.0 - t)
 		KnightState.S.ROLL:
-			sc = Vector3(1.25, 0.55, 1.25)
-			off.y = sin(t * PI) * 0.12
+			roll = t
 		KnightState.S.DASH:
-			sc = Vector3(0.9, 0.95, 1.2)
-			rot.x = 0.3
+			lean = 0.3
+			crouch = 0.06
 		KnightState.S.STAGGER:
-			rot.x = -0.3 * (1.0 - t)
-			rot.z = sin(k.state_tick * 0.8) * 0.08 * (1.0 - t)
-			if k.stagger_kind == KnightState.Stagger.GUARD_BREAK or k.stagger_kind == KnightState.Stagger.PARRIED:
-				sc = Vector3(1.08, 0.9, 1.08)
+			lean = -0.25 * (1.0 - t)
+			crouch = 0.04
 		KnightState.S.PARRY_STANCE:
-			sc = Vector3(1.06, 0.95, 1.06)
+			crouch = 0.06
 		KnightState.S.DEAD:
-			rot.z = lerpf(0.0, PI * 0.5, clampf(k.state_tick / 20.0, 0.0, 1.0))
-			off.y = 0.15 * clampf(k.state_tick / 20.0, 0.0, 1.0)
+			fall = clampf(k.state_tick / 24.0, 0.0, 1.0)
+		_:
+			if k.blocking:
+				crouch = 0.05
+	var sm := 1.0 - exp(-delta * 14.0)
+	_lean = lerpf(_lean, lean, sm)
+	_crouch = lerpf(_crouch, crouch, sm)
+
 	if k.is_dummy:
 		# Training dummy rocks on its post when struck.
 		var w := sin(Time.get_ticks_msec() * 0.025) * 0.3 * _shake
-		rot = Vector3(w, 0, w * 0.4)
-		off = Vector3.ZERO
-		sc = Vector3.ONE
-	elif _shake > 0.0:
-		off.x += sin(Time.get_ticks_msec() * 0.09) * 0.06 * _shake
-	_body.scale = sc
-	_body.position = off
-	_body.rotation = rot
+		_body.transform = Transform3D(Basis.from_euler(Vector3(w, 0, w * 0.4)), Vector3.ZERO)
+		return
 
-# Sword pose: [hand position, yaw degrees, pitch degrees]
-const READY := [Vector3(0.28, 0.42, -0.05), -15.0, -45.0]
-const STAGGER_POSE := [Vector3(0.3, 0.32, 0.05), -35.0, 25.0]
+	# Movement in the knight's own frame (it faces -Z).
+	var face := _cur_facing
+	var fwd := Vector2(cos(face), sin(face))
+	var right := Vector2(-fwd.y, fwd.x)
+	var want := Vector2(_move_world.dot(right), -_move_world.dot(fwd)) / CombatConfig.WALK_SPEED
+	_move_local = _move_local.lerp(want if k.state == KnightState.S.IDLE else Vector2.ZERO, 1.0 - exp(-delta * 10.0))
+	var moving := clampf(_move_local.length(), 0.0, 1.0)
+	var dir3 := Vector3(_move_local.x, 0, _move_local.y).normalized() if moving > 0.01 else Vector3.ZERO
+
+	# Feet: fencing stance (left foot forward), stepping along the movement.
+	var stance := [Vector3(-0.14, 0, -0.16), Vector3(0.15, 0, 0.17)]
+	var lifts := [0.0, 0.0]
+	var swing := 0.0
+	for s in 2:
+		var ph := _walk_phase + (PI if s == 1 else 0.0)
+		var base: Vector3 = (stance[s] as Vector3).lerp(Vector3(-0.12 if s == 0 else 0.12, 0, 0), moving * 0.7)
+		base += dir3 * sin(ph) * 0.3 * moving
+		lifts[s] = maxf(0.0, cos(ph)) * 0.13 * moving
+		_feet[s] = base
+		if s == 0:
+			swing = sin(ph) * moving
+	var bob := absf(cos(_walk_phase)) * 0.035 * moving
+
+	# Whole-body transforms: forward roll and falling backwards, about pivots.
+	var bb := Basis()
+	var origin := Vector3.ZERO
+	if roll > 0.0:
+		var pivot := Vector3(0, 0.55, 0)
+		bb = Basis(Vector3.RIGHT, -roll * TAU)
+		origin = pivot - bb * pivot + Vector3(0, -0.2 * sin(roll * PI), 0)
+		for s in 2:
+			_feet[s] = Vector3(-0.12 if s == 0 else 0.12, 0.35 * sin(roll * PI), 0.05)
+	elif fall > 0.0:
+		bb = Basis(Vector3.RIGHT, ease(fall, 2.2) * PI * 0.48)
+		origin = Vector3(0, 0.1 * fall, 0)
+	if _shake > 0.0:
+		origin.x += sin(Time.get_ticks_msec() * 0.09) * 0.05 * _shake
+	_body.transform = Transform3D(bb, origin)
+
+	_knight.pelvis.position.y = KnightBody.HIP_HEIGHT - _crouch - bob - 0.03 * (1.0 - moving)
+	_knight.pelvis.rotation = Vector3(-_lean * 0.35, _twist * 0.35 - 0.18 * (1.0 - moving), 0)
+	_knight.torso.rotation = Vector3(-_lean * 0.65, _twist * 0.65 + 0.18 * (1.0 - moving), 0)
+	_knight.head.rotation = Vector3(_lean * 0.5, -_twist * 0.4, 0)
+	_knight.cloth(_lean, swing, moving * 3.0, Time.get_ticks_msec() * 0.001)
+	_lifts = lifts
+
+var _lifts := [0.0, 0.0]
+
+# Sword pose: [right hand position, yaw degrees, pitch degrees, torso twist]
+# (knight space: x right, y up, -z forward; the blade runs along the pose's +Y).
+const READY := [Vector3(0.1, 1.08, -0.3), -12.0, -52.0, 0.0]
+const STAGGER_POSE := [Vector3(0.3, 1.0, 0.02), -35.0, 25.0, -0.2]
 const WINDUP_POSES := {
-	0: [Vector3(0.15, 0.9, 0.12), 0.0, 40.0],
-	1: [Vector3(-0.32, 0.5, 0.05), 110.0, -80.0],
-	2: [Vector3(0.36, 0.5, 0.05), -110.0, -80.0],
-	3: [Vector3(0.25, 0.45, 0.28), 0.0, -90.0],
+	0: [Vector3(0.12, 1.86, 0.04), 0.0, 40.0, -0.1],
+	1: [Vector3(-0.36, 1.42, 0.04), 110.0, -80.0, 0.45],
+	2: [Vector3(0.44, 1.42, 0.08), -110.0, -80.0, -0.55],
+	3: [Vector3(0.22, 1.16, 0.14), 0.0, -90.0, -0.35],
 }
 const END_POSES := {
-	0: [Vector3(0.1, 0.38, -0.3), 0.0, -130.0],
-	1: [Vector3(0.32, 0.45, -0.1), -100.0, -80.0],
-	2: [Vector3(-0.32, 0.45, -0.1), 100.0, -80.0],
-	3: [Vector3(0.12, 0.45, -0.5), 0.0, -90.0],
+	0: [Vector3(0.05, 1.0, -0.46), 0.0, -128.0, 0.05],
+	1: [Vector3(0.42, 1.18, -0.3), -100.0, -80.0, -0.5],
+	2: [Vector3(-0.42, 1.18, -0.3), 100.0, -80.0, 0.5],
+	3: [Vector3(0.06, 1.24, -0.6), 0.0, -90.0, 0.25],
 }
 const BLOCK_POSES := {
-	0: [Vector3(0.0, 1.0, -0.15), 90.0, -90.0],
-	1: [Vector3(-0.32, 0.5, -0.22), 0.0, -8.0],
-	2: [Vector3(0.32, 0.5, -0.22), 0.0, -8.0],
-	3: [Vector3(0.0, 0.42, -0.32), 0.0, 0.0],
+	0: [Vector3(0.05, 1.86, -0.2), 90.0, -90.0, 0.0],
+	1: [Vector3(-0.3, 1.16, -0.3), 0.0, -8.0, 0.25],
+	2: [Vector3(0.34, 1.16, -0.3), 0.0, -8.0, -0.2],
+	3: [Vector3(0.02, 1.06, -0.38), 0.0, -14.0, 0.0],
 }
-const PARRY_POSE := [Vector3(0.0, 0.7, -0.28), 0.0, -20.0]
+const PARRY_POSE := [Vector3(0.0, 1.45, -0.4), 0.0, -20.0, 0.0]
 
 func _pose(p: Array) -> void:
 	_hand.position = p[0]
 	_yaw.rotation_degrees.y = p[1]
 	_pitch.rotation_degrees.x = p[2]
+	_twist = p[3]
 
 func _blend(a: Array, b: Array, t: float) -> Array:
-	return [(a[0] as Vector3).lerp(b[0], t), lerpf(a[1], b[1], t), lerpf(a[2], b[2], t)]
+	return [(a[0] as Vector3).lerp(b[0], t), lerpf(a[1], b[1], t), lerpf(a[2], b[2], t), lerpf(a[3], b[3], t)]
 
 func _animate_sword(k: KnightState) -> void:
 	var t := _progress(k)
@@ -292,6 +349,10 @@ func _animate_sword(k: KnightState) -> void:
 				glow_col = CombatConfig.DIR_COLORS[k.block_dir]
 			else:
 				_pose(READY)
+	if not k.is_dummy:
+		# Arms reach for the grip; the sword stays in the right gauntlet.
+		var grip := Transform3D(_yaw.basis * _pitch.basis, _hand.position)
+		_hand.position = _knight.solve(grip, _feet, _lifts)
 	_blade_mat.emission_enabled = glow > 0.0
 	_blade_mat.emission = glow_col
 	_blade_mat.emission_energy_multiplier = glow
@@ -326,16 +387,16 @@ func _update_shield(k: KnightState) -> void:
 	var dir := CombatConfig.Dir.THRUST if parry else k.block_dir
 	match dir:
 		CombatConfig.Dir.UP:
-			_shield.position = Vector3(0, 1.2, 0.05)
+			_shield.position = Vector3(0, 2.05, 0.0)
 			_shield.rotation = Vector3(-PI * 0.5, 0, 0)
 		CombatConfig.Dir.LEFT:
-			_shield.position = Vector3(-0.42, 0.15, -0.05)
+			_shield.position = Vector3(-0.55, 0.35, -0.1)
 			_shield.rotation = Vector3(0, PI * 0.5, 0)
 		CombatConfig.Dir.RIGHT:
-			_shield.position = Vector3(0.42, 0.15, -0.05)
+			_shield.position = Vector3(0.55, 0.35, -0.1)
 			_shield.rotation = Vector3(0, PI * 0.5, 0)
 		_:
-			_shield.position = Vector3(0, 0.15, -0.45)
+			_shield.position = Vector3(0, 0.35, -0.6)
 			_shield.rotation = Vector3.ZERO
 	if parry:
 		c = Color(1, 0.95, 0.6, 0.75)
@@ -360,8 +421,8 @@ func set_preview(kind: String, dir: int) -> void:
 		_preview_label.no_depth_test = true
 		_preview_label.font_size = 64
 		_preview_label.outline_size = 14
-		_preview_label.pixel_size = 0.0045
-		_preview_label.position = Vector3(0.75, 1.1, 0)
+		_preview_label.pixel_size = 0.0028
+		_preview_label.position = Vector3(0.9, 1.7, 0)
 		add_child(_preview_label)
 	_preview_label.visible = kind != "" and dir >= 0
 	if not _preview_label.visible:
@@ -394,61 +455,6 @@ func _cone(top: float, bottom: float, height: float, segments := 20) -> Cylinder
 	c.top_radius = top
 	return c
 
-func _build_knight(r: Node3D) -> void:
-	var steel := Mats.steel(STEEL)
-	var steel_dark := Mats.steel(STEEL_DARK, 0.38)
-	var mail := Mats.mail()
-	var team := Mats.cloth(team_color)
-	var team_dark := Mats.cloth(team_color.darkened(0.35))
-	var gold := Mats.gold()
-	var leather := Mats.leather()
-	var slit := Mats.plain(Color(0.02, 0.02, 0.025), 0.9)
-
-	# Legs: sabatons, greaves, knee cops, mail thighs.
-	for x in [-0.1, 0.1]:
-		_part(r, Toon.box(Vector3(0.11, 0.06, 0.19)), steel_dark, Vector3(x, 0.03, -0.03))
-		_part(r, _cone(0.06, 0.07, 0.17, 12), steel, Vector3(x, 0.14, 0))
-		_part(r, Toon.sphere(0.055), steel_dark, Vector3(x, 0.23, -0.035), Vector3(1, 0.8, 1))
-		_part(r, Toon.capsule(0.065, 0.18), mail, Vector3(x, 0.27, 0))
-
-	# Mail skirt, belt, breastplate.
-	_part(r, _cone(0.19, 0.25, 0.16), mail, Vector3(0, 0.31, 0))
-	_part(r, Toon.capsule(0.205, 0.40), steel, Vector3(0, 0.49, 0), Vector3(1.0, 1.0, 0.86))
-	_part(r, Toon.cylinder(0.205, 0.045), leather, Vector3(0, 0.37, 0), Vector3(1.0, 1.0, 0.9))
-	_part(r, Toon.box(Vector3(0.06, 0.05, 0.03)), gold, Vector3(0, 0.37, -0.19))
-
-	# Tabard (front and back) with a gold cross, and a short cape.
-	_part(r, Toon.box(Vector3(0.25, 0.36, 0.025)), team, Vector3(0, 0.40, -0.185))
-	_part(r, Toon.box(Vector3(0.25, 0.36, 0.025)), team, Vector3(0, 0.40, 0.18))
-	_part(r, Toon.box(Vector3(0.035, 0.15, 0.01)), gold, Vector3(0, 0.45, -0.2))
-	_part(r, Toon.box(Vector3(0.11, 0.035, 0.01)), gold, Vector3(0, 0.47, -0.2))
-	_part(r, Toon.box(Vector3(0.40, 0.42, 0.025)), team_dark, Vector3(0, 0.44, 0.225), Vector3.ONE, Vector3(0.18, 0, 0))
-
-	# Shoulders: layered pauldrons, rerebraces, off-hand gauntlet.
-	for sx in [-1.0, 1.0]:
-		_part(r, Toon.sphere(0.15), steel, Vector3(0.25 * sx, 0.66, 0), Vector3(1.15, 0.72, 1.12), Vector3(0, 0, -0.35 * sx))
-		_part(r, Toon.cylinder(0.168, 0.035, 24), gold, Vector3(0.262 * sx, 0.625, 0), Vector3(1.0, 1.0, 0.98), Vector3(0, 0, -0.35 * sx))
-		_part(r, Toon.sphere(0.12), steel_dark, Vector3(0.28 * sx, 0.57, 0), Vector3(1.05, 0.6, 1.0), Vector3(0, 0, -0.45 * sx))
-		_part(r, Toon.sphere(0.04), gold, Vector3(0.3 * sx, 0.735, 0))
-		_part(r, Toon.capsule(0.055, 0.18), steel, Vector3(0.28 * sx, 0.48, -0.02))
-	_part(r, Toon.sphere(0.065), steel_dark, Vector3(-0.27, 0.40, -0.05), Vector3(1, 0.9, 1.15))
-	_part(r, _cone(0.05, 0.065, 0.06, 12), steel_dark, Vector3(-0.27, 0.45, -0.04))
-
-	# Gorget and great helm: about half of the knight's height.
-	_part(r, _cone(0.12, 0.16, 0.07), steel_dark, Vector3(0, 0.68, 0))
-	_part(r, Toon.cylinder(0.255, 0.30), steel, Vector3(0, 0.85, 0))
-	_part(r, Toon.sphere(0.255), steel, Vector3(0, 0.99, 0), Vector3(1, 0.55, 1))
-	_part(r, Toon.cylinder(0.262, 0.035), gold, Vector3(0, 0.715, 0))
-	_part(r, Toon.cylinder(0.262, 0.03), steel_dark, Vector3(0, 0.95, 0))
-	# Visor: eye slit, nasal cross and breathing holes (shows where the knight faces).
-	_part(r, Toon.box(Vector3(0.34, 0.035, 0.05)), slit, Vector3(0, 0.88, -0.24))
-	_part(r, Toon.box(Vector3(0.045, 0.23, 0.03)), gold, Vector3(0, 0.83, -0.255))
-	for i in 3:
-		_part(r, Toon.box(Vector3(0.025, 0.025, 0.04)), slit, Vector3(0.08 + 0.045 * i, 0.79, -0.24))
-	# Crest plume.
-	_part(r, Toon.sphere(0.1), team, Vector3(0, 1.12, 0.03), Vector3(0.45, 0.75, 1.5))
-	_part(r, Toon.sphere(0.07), team_dark, Vector3(0, 1.08, 0.17), Vector3(0.45, 0.8, 1.2))
-
 func _build_dummy(r: Node3D) -> void:
 	var wood := Mats.painted_tex("bark_brown_02", Color(0.6, 0.4, 0.24), 3.0)
 	var straw := Mats.painted_tex("withered_grass", Color(1.0, 0.76, 0.3), 4.0, 1, 1.5, {"sat": 1.4})
@@ -470,7 +476,7 @@ func _build_dummy(r: Node3D) -> void:
 	_part(r, Toon.cylinder(0.11, 0.01), Mats.plain(Color(0.88, 0.84, 0.76), 0.75), Vector3(0, 0.55, -0.18), Vector3.ONE, Vector3(PI * 0.5, 0, 0))
 	_part(r, Toon.cylinder(0.07, 0.012), paint, Vector3(0, 0.55, -0.182), Vector3.ONE, Vector3(PI * 0.5, 0, 0))
 	_part(r, Toon.cylinder(0.03, 0.014), Mats.plain(Color(0.88, 0.84, 0.76), 0.75), Vector3(0, 0.55, -0.184), Vector3.ONE, Vector3(PI * 0.5, 0, 0))
-	_part(r, Toon.sphere(0.19), sack, Vector3(0, 0.93, 0), Vector3(1, 1.05, 1))
+	_part(r, Toon.sphere(0.13), sack, Vector3(0, 0.9, 0), Vector3(1, 1.1, 1))
 	_part(r, Toon.cylinder(0.08, 0.06), rope, Vector3(0, 0.78, 0))
 	for sx in [-1.0, 1.0]:
 		_part(r, Toon.box(Vector3(0.05, 0.012, 0.02)), paint, Vector3(0.07 * sx, 0.97, -0.18), Vector3.ONE, Vector3(0, 0, PI * 0.25))

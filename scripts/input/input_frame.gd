@@ -6,8 +6,8 @@ extends RefCounted
 
 const AIM_SCALE := 1024.0  # aim direction is quantized to 1/1024
 
-var move_x := 0          # -1, 0, 1 (world X)
-var move_z := 0          # -1, 0, 1 (world Z)
+var move_x := 0          # movement direction, any ints (normalized by move()):
+var move_z := 0          # -1..1 per axis from the AI, quantized vectors (x1024) from the camera-relative player
 var aim_x := 0           # facing target direction, quantized (world XZ)
 var aim_z := -1024
 var attack_dir := -1     # >= 0: attack released this tick (CombatConfig.Dir)

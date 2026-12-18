@@ -26,9 +26,9 @@ const FOLIAGE := {
 var _rng := RandomNumberGenerator.new()
 var _flags: Array[Node3D] = []
 var _time := 0.0
-var _wood: ShaderMaterial
-var _wood_dark: ShaderMaterial
-var _bark: ShaderMaterial
+var _wood: Material
+var _wood_dark: Material
+var _bark: Material
 var _scenes := {}
 
 
@@ -57,6 +57,9 @@ func _process(delta: float) -> void:
 # --- Sky, sun and grading (from the Look preset) ---
 
 func _build_environment() -> void:
+	if Mats.pbr():
+		_build_environment_pbr()
+		return
 	var sky_mat := ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = Look.get_value("sky_top")
 	sky_mat.sky_horizon_color = Look.get_value("sky_horizon")
@@ -109,9 +112,67 @@ func _build_environment() -> void:
 	sun.directional_shadow_split_3 = 0.45
 	add_child(sun)
 
+## Realistic look: HDRI sky for light and reflections, soft overcast sun,
+## screen-space reflections for puddles and steel.
+func _build_environment_pbr() -> void:
+	var sky_mat := PanoramaSkyMaterial.new()
+	sky_mat.panorama = load(Look.get_value("hdri"))
+	sky_mat.energy_multiplier = Look.get_value("sky_energy")
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = Look.get_value("ambient_energy")
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = Look.get_value("exposure")
+	env.ssao_enabled = true
+	env.ssao_radius = 0.9
+	env.ssao_intensity = 1.6
+	env.ssao_detail = 0.6
+	env.ssil_enabled = true
+	env.ssil_intensity = 0.6
+	env.ssr_enabled = Look.get_value("ssr")
+	env.ssr_max_steps = 48
+	env.ssr_fade_in = 0.1
+	env.ssr_fade_out = 1.5
+	env.glow_enabled = true
+	env.glow_intensity = 0.25
+	env.glow_bloom = 0.02
+	env.glow_hdr_threshold = 1.2
+	env.fog_enabled = true
+	env.fog_light_color = Look.get_value("fog")
+	env.fog_density = Look.get_value("fog_density")
+	env.fog_aerial_perspective = 0.6
+	env.fog_sky_affect = 0.25
+	env.adjustment_enabled = true
+	env.adjustment_contrast = Look.get_value("contrast")
+	env.adjustment_saturation = Look.get_value("saturation")
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Look.get_value("sun_rot")
+	sun.light_color = Look.get_value("sun_color")
+	sun.light_energy = Look.get_value("sun_energy")
+	sun.light_angular_distance = 2.5
+	sun.shadow_enabled = true
+	sun.shadow_bias = 0.03
+	sun.shadow_normal_bias = 1.2
+	sun.shadow_opacity = 0.9
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 40.0
+	sun.directional_shadow_split_1 = 0.08
+	sun.directional_shadow_split_2 = 0.2
+	sun.directional_shadow_split_3 = 0.45
+	add_child(sun)
+
 # --- Ground ---
 
-func _wear_mask(n: int) -> ImageTexture:
+func _wear_mask(n: int, spread := 1.0) -> ImageTexture:
 	var img := Image.create(n, n, false, Image.FORMAT_RF)
 	var noise := FastNoiseLite.new()
 	noise.seed = 7
@@ -123,7 +184,7 @@ func _wear_mask(n: int) -> ImageTexture:
 			var mx := (x / float(n - 1) - 0.5) * size
 			var mz := (y / float(n - 1) - 0.5) * size
 			var big := noise.get_noise_2d(x, y)
-			var d := Vector2(mx / 6.8, mz / 5.4).length()
+			var d := Vector2(mx / (6.8 * spread), mz / (5.4 * spread)).length()
 			var w := clampf(1.05 - d + big * 0.55, 0.0, 1.0)
 			var edge := size * 0.5 - maxf(absf(mx), absf(mz))
 			if edge < 1.4:
@@ -145,6 +206,9 @@ func _noise_tex(seed_value: int, freq: float) -> NoiseTexture2D:
 	return t
 
 func _build_ground() -> void:
+	if Mats.pbr():
+		_build_ground_pbr()
+		return
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://shaders/ground_painted.gdshader")
 	sm.set_shader_parameter("wear_mask", _wear_mask(160))
@@ -157,6 +221,84 @@ func _build_ground() -> void:
 	ground.mesh = plane
 	ground.material_override = sm
 	add_child(ground)
+
+## Scanned grass outside, worn earth and dry mud with puddles inside the lists.
+func _build_ground_pbr() -> void:
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/ground.gdshader")
+	sm.set_shader_parameter("grass_albedo", Mats.tex("grass004", "diff"))
+	sm.set_shader_parameter("grass_normal", Mats.tex("grass004", "nor_gl"))
+	sm.set_shader_parameter("grass_rough", Mats.tex("grass004", "rough"))
+	sm.set_shader_parameter("grass2_albedo", Mats.tex("grass001", "diff"))
+	sm.set_shader_parameter("grass2_normal", Mats.tex("grass001", "nor_gl"))
+	sm.set_shader_parameter("worn_albedo", Mats.tex("forrest_ground_01", "diff"))
+	sm.set_shader_parameter("worn_normal", Mats.tex("forrest_ground_01", "nor_gl"))
+	sm.set_shader_parameter("mud_albedo", Mats.tex("brown_mud_dry", "diff"))
+	sm.set_shader_parameter("mud_normal", Mats.tex("brown_mud_dry", "nor_gl"))
+	sm.set_shader_parameter("mud_rough", Mats.tex("brown_mud_dry", "rough"))
+	sm.set_shader_parameter("wear_mask", _wear_mask(200, 1.45))
+	sm.set_shader_parameter("noise_tex", _noise_tex(3, 0.02))
+	sm.set_shader_parameter("puddle_noise", _noise_tex(21, 0.035))
+	sm.set_shader_parameter("field_size", CombatConfig.ARENA_HALF * 2.0)
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(140, 140)
+	var ground := MeshInstance3D.new()
+	ground.mesh = plane
+	ground.material_override = sm
+	add_child(ground)
+	_build_debris()
+
+## Fallen leaves and twigs scattered over the earth.
+func _build_debris() -> void:
+	var leaf_tex := _leaf_texture()
+	var leaf := QuadMesh.new()
+	leaf.size = Vector2(0.06, 0.09)
+	leaf.orientation = PlaneMesh.FACE_Y
+	var twig := BoxMesh.new()
+	twig.size = Vector3(0.012, 0.01, 0.16)
+	var kinds := [
+		[leaf, 900, Color(0.42, 0.3, 0.17)], [leaf, 700, Color(0.58, 0.4, 0.2)],
+		[leaf, 600, Color(0.3, 0.26, 0.18)], [leaf, 300, Color(0.62, 0.5, 0.26)],
+		[twig, 450, Color(0.32, 0.25, 0.19)]]
+	for kd in kinds:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = kd[2]
+		m.roughness = 0.85
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		if kd[0] == leaf:
+			m.albedo_texture = leaf_tex
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			m.alpha_scissor_threshold = 0.5
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = kd[0]
+		mm.instance_count = kd[1]
+		for i in kd[1]:
+			var pos := Vector3(_rng.randf_range(-11, 11), 0.008 + _rng.randf() * 0.004, _rng.randf_range(-11, 11))
+			var bs := Basis(Vector3.UP, _rng.randf() * TAU).rotated(Vector3.RIGHT, _rng.randf_range(-0.25, 0.25))
+			mm.set_instance_transform(i, Transform3D(bs.scaled(Vector3.ONE * _rng.randf_range(0.6, 1.4)), pos))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = m
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mmi)
+
+## White leaf silhouette with a lighter midrib, alpha cut out.
+func _leaf_texture() -> ImageTexture:
+	var n := 64
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var u := (x + 0.5) / n * 2.0 - 1.0
+			var v := (y + 0.5) / n * 2.0 - 1.0
+			var w := 0.62 * sqrt(maxf(0.0, 1.0 - v * v)) * (1.0 - 0.25 * v)
+			var inside := absf(u) < w and absf(v) < 0.95
+			var shade := 0.85 + 0.15 * (1.0 - absf(u) / maxf(w, 0.01))
+			if absf(u) < 0.05:
+				shade = 1.0
+			img.set_pixel(x, y, Color(shade, shade, shade, 1.0 if inside else 0.0))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 # --- Fence: chunky posts and plank rails ---
 
@@ -245,7 +387,7 @@ func _stripe_texture(a: Color, b: Color) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 ## Striped canvas. The shader multiplies texture by 1.6, so stripes are pre-darkened.
-func _canvas(a: Color, b: Color) -> ShaderMaterial:
+func _canvas(a: Color, b: Color) -> Material:
 	return Mats.painted(Color.WHITE, {"tex": _stripe_texture(a * 0.62, b * 0.62), "mode": 3, "lod": 0.0, "grad": 0.35, "lo": -0.9, "hi": 0.9, "sat": 1.3})
 
 func _build_pavilions() -> void:
@@ -292,13 +434,22 @@ func _build_trees() -> void:
 	var foliage := _meshes_of("shrub_02")
 	var placed := 0
 	var tries := 0
-	while placed < 34 and tries < 3000:
+	# A ring of woodland all round the lists, clear of the pavilions and stand.
+	var clear := [Vector2(-12, -16), Vector2(12, -16), Vector2(-17, -5), Vector2(17, -5)]
+	while placed < 90 and tries < 5000:
 		tries += 1
-		var p := Vector3(_rng.randf_range(-36, 36), 0, _rng.randf_range(-42, 18))
-		var ax := absf(p.x)
-		if ax < 13.5 and p.z > -19.5:
+		var ang := _rng.randf() * TAU
+		var ring := _rng.randf_range(15.5, 44.0)
+		var p := Vector3(cos(ang) * ring, 0, sin(ang) * ring)
+		if absf(p.x) < 13.5 and absf(p.z) < 13.5:
 			continue
-		if p.z > -9.0 and ax < 20.5:
+		if absf(p.x) < 6.5 and p.z < -11.0 and p.z > -18.5:
+			continue
+		var blocked := false
+		for c: Vector2 in clear:
+			if Vector2(p.x, p.z).distance_to(c) < 4.8:
+				blocked = true
+		if blocked:
 			continue
 		placed += 1
 		var s := _rng.randf_range(0.9, 1.4)
@@ -307,13 +458,13 @@ func _build_trees() -> void:
 		trunk.top_radius = 0.14 * s
 		var tm := Toon.add_mesh(self, trunk, _bark, p + Vector3(0, h * 0.5, 0))
 		tm.rotation = Vector3(_rng.randf_range(-0.06, 0.06), _rng.randf() * TAU, _rng.randf_range(-0.06, 0.06))
-		var clumps := _rng.randi_range(4, 6)
+		var clumps := _rng.randi_range(8, 11)
 		for k in clumps:
 			var mesh: Mesh = foliage[_rng.randi() % foliage.size()]
 			var a := TAU * k / clumps + _rng.randf_range(-0.3, 0.3)
-			var rad := _rng.randf_range(0.4, 1.0) * s
+			var rad := _rng.randf_range(0.3, 1.3) * s
 			var pos := p + Vector3(cos(a) * rad, h * _rng.randf_range(0.6, 0.95), sin(a) * rad)
-			_mesh_instance(mesh, pos, _rng.randf_range(1.3, 1.8) * s).rotation.y = _rng.randf() * TAU
+			_mesh_instance(mesh, pos, _rng.randf_range(1.9, 2.6) * s).rotation.y = _rng.randf() * TAU
 		var top: Mesh = foliage[_rng.randi() % foliage.size()]
 		_mesh_instance(top, p + Vector3(0, h * 1.0, 0), 1.7 * s).rotation.y = _rng.randf() * TAU
 
@@ -356,6 +507,12 @@ func _build_vegetation() -> void:
 		return (absf(p.x) > half + 0.3 or absf(p.y) > half + 0.3) or _wear_at(p) < 0.05)
 	_scatter("nettle_plant", 250, Rect2(-28, -30, 56, 48), 1.6, 2.6, func(p: Vector2) -> bool:
 		return absf(p.x) > half + 0.4 or absf(p.y) > half + 0.4)
+	if Mats.pbr():
+		# Sparse tough tufts that survive in the trodden earth.
+		_scatter("grass_medium_01", 420, Rect2(-half, -half, half * 2.0, half * 2.0), 0.5, 1.0, func(p: Vector2) -> bool:
+			return _rng.randf() < 0.55 - _wear_at(p) * 0.35)
+		_scatter("grass_medium_02", 160, Rect2(-half, -half, half * 2.0, half * 2.0), 0.5, 0.9, func(p: Vector2) -> bool:
+			return _rng.randf() < 0.5 - _wear_at(p) * 0.4)
 	for i in 26:
 		var p := Vector3(_rng.randf_range(-16, 16), 0, _rng.randf_range(-12.5, -11.0)) if i < 10 else \
 			Vector3((half + _rng.randf_range(1.0, 3.0)) * (-1.0 if i % 2 == 0 else 1.0), 0, _rng.randf_range(-11, 6))
@@ -368,7 +525,8 @@ func _build_vegetation() -> void:
 func _wear_at(p: Vector2) -> float:
 	if absf(p.x) > CombatConfig.ARENA_HALF or absf(p.y) > CombatConfig.ARENA_HALF:
 		return 0.0
-	var d := Vector2(p.x / 6.8, p.y / 5.4).length()
+	var sp := 1.45 if Mats.pbr() else 1.0
+	var d := Vector2(p.x / (6.8 * sp), p.y / (5.4 * sp)).length()
 	return clampf(1.05 - d, 0.0, 1.0)
 
 func _scatter(id: String, count: int, area: Rect2, smin: float, smax: float, accept: Callable) -> void:

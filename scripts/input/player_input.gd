@@ -5,6 +5,8 @@ extends Node
 ##   up = overhead / block up, left/right = side cut / block side,
 ##   down ("pull") = thrust / block thrust.
 ## While a mouse button is held the knight's facing is locked.
+## Shoulder camera: the knight always faces the opponent (lock-on) and WASD is
+## relative to the camera, so screen gestures stay relative to the knight.
 
 
 var rig: CameraRig
@@ -99,18 +101,33 @@ func _process(_delta: float) -> void:
 		preview_kind = ""
 		preview_dir = -1
 
-## Build this tick's frame. `knight_pos` is the player's knight (XZ).
-func produce(knight_pos: Vector2) -> InputFrame:
+## Build this tick's frame from the player's and the opponent's positions (XZ).
+func produce(knight_pos: Vector2, opponent_pos: Vector2) -> InputFrame:
 	var f := InputFrame.new()
-	f.move_x = int(Input.is_action_pressed("move_right")) - int(Input.is_action_pressed("move_left"))
-	f.move_z = int(Input.is_action_pressed("move_down")) - int(Input.is_action_pressed("move_up"))
-	if _lmb or _rmb:
-		f.set_aim(_locked_aim)
-	else:
-		var p = rig.floor_point(_mouse()) if rig != null else null
-		if p != null and (p - knight_pos).length() > 0.2:
-			_last_aim = (p - knight_pos).normalized()
+	var mx := int(Input.is_action_pressed("move_right")) - int(Input.is_action_pressed("move_left"))
+	var mz := int(Input.is_action_pressed("move_down")) - int(Input.is_action_pressed("move_up"))
+	if rig != null and rig.mode == CameraRig.Mode.SHOULDER:
+		var fwd := rig.forward()
+		var right := Vector2(-fwd.y, fwd.x)
+		var m := right * mx - fwd * mz
+		if m != Vector2.ZERO:
+			m = m.normalized()
+			f.move_x = int(round(m.x * InputFrame.AIM_SCALE))
+			f.move_z = int(round(m.y * InputFrame.AIM_SCALE))
+		var to_opp := opponent_pos - knight_pos
+		if to_opp.length() > 0.05:
+			_last_aim = to_opp.normalized()
 		f.set_aim(_last_aim)
+	else:
+		f.move_x = mx
+		f.move_z = mz
+		if _lmb or _rmb:
+			f.set_aim(_locked_aim)
+		else:
+			var p = rig.floor_point(_mouse()) if rig != null else null
+			if p != null and (p - knight_pos).length() > 0.2:
+				_last_aim = (p - knight_pos).normalized()
+			f.set_aim(_last_aim)
 	f.attack_dir = _pending_attack
 	f.parry_dir = _pending_parry
 	f.roll = _pending_roll
