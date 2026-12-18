@@ -1,0 +1,167 @@
+{
+  "accessors": [
+    {
+      "bufferView": 0.0,
+      "componentType": 5126.0,
+      "count": 18285.0,
+      "max": [
+        0.0489362105727196,
+        0.213262438774109,
+        0.0710877180099487
+      ],
+      "min": [
+        -0.534753978252411,
+        -0.00593724148347973,
+        -0.0750095695257187
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1.0,
+      "componentType": 5126.0,
+      "count": 18285.0,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 2.0,
+      "componentType": 5126.0,
+      "count": 18285.0,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 3.0,
+      "componentType": 5123.0,
+      "count": 81981.0,
+      "type": "SCALAR"
+    }
+  ],
+  "asset": {
+    "generator": "Khronos glTF Blender I/O v3.5.30",
+    "version": "2.0"
+  },
+  "bufferViews": [
+    {
+      "buffer": 0.0,
+      "byteLength": 219420.0,
+      "byteOffset": 0.0,
+      "target": 34962.0
+    },
+    {
+      "buffer": 0.0,
+      "byteLength": 146280.0,
+      "byteOffset": 219420.0,
+      "target": 34962.0
+    },
+    {
+      "buffer": 0.0,
+      "byteLength": 219420.0,
+      "byteOffset": 365700.0,
+      "target": 34962.0
+    },
+    {
+      "buffer": 0.0,
+      "byteLength": 163962.0,
+      "byteOffset": 585120.0,
+      "target": 34963.0
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 749084.0,
+      "uri": "shrub_04.bin"
+    }
+  ],
+  "images": [
+    {
+      "mimeType": "image/jpeg",
+      "name": "shrub_04_nor_gl",
+      "uri": "textures/shrub_04_nor_gl_1k.jpg"
+    },
+    {
+      "mimeType": "image/png",
+      "name": "shrub_04_diff",
+      "uri": "textures/shrub_04_diff_1k.png"
+    },
+    {
+      "mimeType": "image/jpeg",
+      "name": "shrub_04_rough",
+      "uri": "textures/shrub_04_arm_1k.jpg"
+    }
+  ],
+  "materials": [
+    {
+      "alphaCutoff": 0.5,
+      "alphaMode": "MASK",
+      "doubleSided": true,
+      "name": "shrub_04",
+      "normalTexture": {
+        "index": 0.0
+      },
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 1.0
+        },
+        "metallicFactor": 0.0,
+        "metallicRoughnessTexture": {
+          "index": 2.0
+        }
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "name": "Plane.063",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 2.0,
+            "POSITION": 0.0,
+            "TEXCOORD_0": 1.0
+          },
+          "indices": 3.0,
+          "material": 0.0
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "mesh": 0.0,
+      "name": "shrub_04",
+      "translation": [
+        0.510307312011719,
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "samplers": [
+    {
+      "magFilter": 9729.0,
+      "minFilter": 9987.0
+    }
+  ],
+  "scene": 0.0,
+  "scenes": [
+    {
+      "name": "Scene",
+      "nodes": [
+        0.0
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "sampler": 0.0,
+      "source": 0.0
+    },
+    {
+      "sampler": 0.0,
+      "source": 1.0
+    },
+    {
+      "sampler": 0.0,
+      "source": 2.0
+    }
+  ]
+}

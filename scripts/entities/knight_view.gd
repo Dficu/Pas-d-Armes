@@ -3,7 +3,7 @@ extends Node3D
 ## Displays one KnightState with placeholder chibi geometry built in code.
 ## Never changes the simulation: it only reads state and reacts to events.
 
-const STEEL := Color(0.66, 0.70, 0.78)
+const STEEL := Color(0.78, 0.80, 0.84)
 const DARK := Color(0.25, 0.24, 0.30)
 
 var team_color := Color(0.3, 0.5, 0.95)
@@ -57,16 +57,16 @@ func _build() -> void:
 	_hand.add_child(_yaw)
 	_pitch = Node3D.new()
 	_yaw.add_child(_pitch)
-	_blade_mat = Toon.metal(Color(0.9, 0.93, 1.0), 0.012)
-	var gold := Toon.metal(Color(0.86, 0.68, 0.28), 0.012)
-	var leather := Toon.mat(Color(0.36, 0.22, 0.13), true, 0.012)
+	_blade_mat = Mats.steel(Color(0.92, 0.94, 0.98), 0.12)
+	var gold := Mats.gold()
+	var leather := Mats.leather(Color(0.55, 0.4, 0.3))
 	_part(_pitch, Toon.box(Vector3(0.07, 0.66, 0.022)), _blade_mat, Vector3(0, 0.45, 0))
 	_part(_pitch, Toon.box(Vector3(0.05, 0.08, 0.02)), _blade_mat, Vector3(0, 0.80, 0), Vector3(0.7, 1, 1), Vector3(0, 0, PI * 0.25))
-	_part(_pitch, Toon.box(Vector3(0.018, 0.5, 0.026)), Toon.mat(Color(0.6, 0.64, 0.72), false), Vector3(0, 0.4, 0))
+	_part(_pitch, Toon.box(Vector3(0.018, 0.5, 0.026)), Mats.steel(Color(0.6, 0.63, 0.7), 0.35), Vector3(0, 0.4, 0))
 	_part(_pitch, Toon.box(Vector3(0.26, 0.04, 0.05)), gold, Vector3(0, 0.11, 0))
 	_part(_pitch, Toon.cylinder(0.022, 0.15, 8), leather, Vector3(0, 0.02, 0))
 	_part(_pitch, Toon.sphere(0.035), gold, Vector3(0, -0.07, 0))
-	_part(_hand, Toon.sphere(0.065), Toon.metal(STEEL_DARK), Vector3.ZERO, Vector3(1, 0.9, 1.15))
+	_part(_hand, Toon.sphere(0.065), Mats.steel(STEEL_DARK, 0.38), Vector3.ZERO, Vector3(1, 0.9, 1.15))
 
 	_flash_mat = Toon.flat(Color(1, 1, 1, 0))
 	for m in _meshes:
@@ -377,7 +377,7 @@ func set_preview(kind: String, dir: int) -> void:
 
 # --- Models (placeholder geometry, built in code) ---
 
-const STEEL_DARK := Color(0.44, 0.47, 0.55)
+const STEEL_DARK := Color(0.52, 0.53, 0.57)
 const MAIL := Color(0.42, 0.44, 0.50)
 var _knight_rig: Node3D
 var _dummy_rig: Node3D
@@ -395,14 +395,14 @@ func _cone(top: float, bottom: float, height: float, segments := 20) -> Cylinder
 	return c
 
 func _build_knight(r: Node3D) -> void:
-	var steel := Toon.metal(STEEL)
-	var steel_dark := Toon.metal(STEEL_DARK)
-	var mail := Toon.mat(MAIL, true, 0.012)
-	var team := Toon.mat(team_color, true, 0.014)
-	var team_dark := Toon.mat(team_color.darkened(0.35), true, 0.014)
-	var gold := Toon.metal(Color(0.86, 0.68, 0.28), 0.012)
-	var leather := Toon.mat(Color(0.36, 0.22, 0.13), true, 0.012)
-	var slit := Toon.mat(Color(0.05, 0.05, 0.07), false)
+	var steel := Mats.steel(STEEL)
+	var steel_dark := Mats.steel(STEEL_DARK, 0.38)
+	var mail := Mats.mail()
+	var team := Mats.cloth(team_color)
+	var team_dark := Mats.cloth(team_color.darkened(0.35))
+	var gold := Mats.gold()
+	var leather := Mats.leather()
+	var slit := Mats.plain(Color(0.02, 0.02, 0.025), 0.9)
 
 	# Legs: sabatons, greaves, knee cops, mail thighs.
 	for x in [-0.1, 0.1]:
@@ -448,11 +448,11 @@ func _build_knight(r: Node3D) -> void:
 	_part(r, Toon.sphere(0.07), team_dark, Vector3(0, 1.08, 0.17), Vector3(0.45, 0.8, 1.2))
 
 func _build_dummy(r: Node3D) -> void:
-	var wood := Toon.mat(Color(0.45, 0.27, 0.14))
-	var straw := Toon.mat(Color(0.86, 0.6, 0.22))
-	var sack := Toon.mat(Color(0.66, 0.5, 0.34))
-	var rope := Toon.mat(Color(0.42, 0.3, 0.18), true, 0.01)
-	var paint := Toon.mat(Color(0.8, 0.2, 0.18), false)
+	var wood := Mats.pbr("bark_brown_02", Color.WHITE, 3.0)
+	var straw := Mats.pbr("withered_grass", Color(1.3, 1.05, 0.6), 4.0)
+	var sack := Mats.pbr("fabric_pattern_05", Color(0.78, 0.62, 0.44), 5.0, false, false)
+	var rope := Mats.leather(Color(0.6, 0.48, 0.34))
+	var paint := Mats.plain(Color(0.62, 0.1, 0.08), 0.7)
 	# Base cross and post.
 	_part(r, Toon.box(Vector3(0.7, 0.07, 0.12)), wood, Vector3(0, 0.035, 0))
 	_part(r, Toon.box(Vector3(0.12, 0.07, 0.7)), wood, Vector3(0, 0.035, 0))
@@ -465,9 +465,9 @@ func _build_dummy(r: Node3D) -> void:
 	for sx in [-1.0, 1.0]:
 		_part(r, Toon.sphere(0.07), straw, Vector3(0.42 * sx, 0.62, 0), Vector3(1.3, 0.8, 0.8))
 	# Target painted on the chest (front), sack head with a painted face.
-	_part(r, Toon.cylinder(0.11, 0.01), Toon.mat(Color(0.95, 0.92, 0.85), false), Vector3(0, 0.55, -0.18), Vector3.ONE, Vector3(PI * 0.5, 0, 0))
+	_part(r, Toon.cylinder(0.11, 0.01), Mats.plain(Color(0.88, 0.84, 0.76), 0.75), Vector3(0, 0.55, -0.18), Vector3.ONE, Vector3(PI * 0.5, 0, 0))
 	_part(r, Toon.cylinder(0.07, 0.012), paint, Vector3(0, 0.55, -0.182), Vector3.ONE, Vector3(PI * 0.5, 0, 0))
-	_part(r, Toon.cylinder(0.03, 0.014), Toon.mat(Color(0.95, 0.92, 0.85), false), Vector3(0, 0.55, -0.184), Vector3.ONE, Vector3(PI * 0.5, 0, 0))
+	_part(r, Toon.cylinder(0.03, 0.014), Mats.plain(Color(0.88, 0.84, 0.76), 0.75), Vector3(0, 0.55, -0.184), Vector3.ONE, Vector3(PI * 0.5, 0, 0))
 	_part(r, Toon.sphere(0.19), sack, Vector3(0, 0.93, 0), Vector3(1, 1.05, 1))
 	_part(r, Toon.cylinder(0.08, 0.06), rope, Vector3(0, 0.78, 0))
 	for sx in [-1.0, 1.0]:
