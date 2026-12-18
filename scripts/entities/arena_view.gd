@@ -38,14 +38,21 @@ func _ready() -> void:
 	_wood_dark = Mats.painted_tex("weathered_planks", Color(0.55, 0.36, 0.2), 0.9, 2, 2.0, {"grad": 0.3, "lo": 0.0, "hi": 1.0})
 	_bark = Mats.painted_tex("bark_brown_02", Color(0.62, 0.42, 0.26), 1.4, 1, 2.0, {"grad": 0.35, "lo": -1.0, "hi": 1.0})
 	_build_environment()
-	_build_ground()
+	if Mats.hd():
+		var nature := Nature.new()
+		add_child(nature)
+		nature.build(_wear_mask(200, _spread()), _wear_at,
+			[[Vector2(-12, -16), 4.2], [Vector2(12, -16), 4.2], [Vector2(-17, -5), 4.2], [Vector2(17, -5), 4.2], [Vector2(0, -14.5), 6.0]])
+	else:
+		_build_ground()
 	_build_fence()
 	_build_obstacles()
 	_build_pavilions()
 	_build_stand()
-	_build_trees()
+	if not Mats.hd():
+		_build_trees()
+		_build_vegetation()
 	_build_props()
-	_build_vegetation()
 
 func _process(delta: float) -> void:
 	_time += delta
@@ -71,7 +78,7 @@ func _build_environment() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY if Mats.hd() else Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Look.get_value("ambient")
 	env.ambient_light_energy = Look.get_value("ambient_energy")
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
@@ -80,6 +87,14 @@ func _build_environment() -> void:
 	env.ssao_enabled = true
 	env.ssao_radius = 0.8
 	env.ssao_intensity = 1.0
+	if Mats.hd():
+		env.tonemap_mode = Environment.TONE_MAPPER_ACES
+		env.tonemap_white = 6.0
+		env.ssao_radius = 1.0
+		env.ssao_intensity = 1.6
+		env.ssao_detail = 0.3
+		env.ssao_sharpness = 0.9
+		_add_vignette(Look.get_value("vignette"))
 	env.glow_enabled = true
 	env.glow_intensity = 0.3
 	env.glow_bloom = 0.03
@@ -88,7 +103,7 @@ func _build_environment() -> void:
 	env.fog_light_color = Look.get_value("fog")
 	env.fog_density = Look.get_value("fog_density")
 	env.fog_aerial_perspective = 0.4
-	env.fog_sky_affect = 0.0
+	env.fog_sky_affect = 0.35 if Mats.hd() else 0.0
 	env.adjustment_enabled = true
 	env.adjustment_saturation = Look.get_value("saturation")
 	env.adjustment_contrast = Look.get_value("contrast")
@@ -105,8 +120,13 @@ func _build_environment() -> void:
 	sun.shadow_bias = 0.03
 	sun.shadow_normal_bias = 1.2
 	sun.shadow_opacity = 0.85
+	if Mats.hd():
+		sun.light_angular_distance = 1.2
+		sun.shadow_opacity = 0.9
+		sun.directional_shadow_max_distance = 55.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_max_distance = 40.0
+	if not Mats.hd():
+		sun.directional_shadow_max_distance = 40.0
 	sun.directional_shadow_split_1 = 0.08
 	sun.directional_shadow_split_2 = 0.2
 	sun.directional_shadow_split_3 = 0.45
@@ -362,8 +382,9 @@ func _build_fence() -> void:
 # --- Obstacles (same circles the simulation collides with) ---
 
 func _build_obstacles() -> void:
-	var hay := Mats.painted_tex("withered_grass", Color(0.9, 0.72, 0.36), 2.0, 1, 1.5, {"grad": 0.45, "lo": -0.45, "hi": 0.45, "sat": 1.1})
-	var hay_end := Mats.painted_tex("withered_grass", Color(0.85, 0.66, 0.32), 3.0, 1, 1.0, {"grad": 0.3, "sat": 1.1})
+	var hd := Mats.hd()
+	var hay := Mats.painted_tex("withered_grass", Color(0.9, 0.72, 0.36), 2.0, 1, 3.5 if hd else 1.5, {"grad": 0.45, "lo": -0.45, "hi": 0.45, "sat": 1.1, "tex_strength": 0.6, "brush": 0.06, "brush_scale": 4.0})
+	var hay_end := Mats.painted_tex("withered_grass", Color(0.85, 0.66, 0.32), 3.0, 1, 3.0 if hd else 1.0, {"grad": 0.3, "sat": 1.1, "tex_strength": 0.6, "brush": 0.06, "brush_scale": 4.0})
 	var twine := Mats.painted(Color(0.55, 0.3, 0.16), {"grad": 0.2})
 	var r := CombatConfig.COLUMN_RADIUS
 	for c: Vector2 in CombatConfig.COLUMNS:
@@ -383,7 +404,7 @@ func _build_obstacles() -> void:
 			var top := Toon.add_mesh(self, Toon.cylinder(r * 0.65, 0.7, 24), hay_end, p + Vector3(0.05, 1.18, -0.05))
 			top.rotation_order = EULER_ORDER_YXZ
 			top.rotation = Vector3(PI * 0.5, _rng.randf_range(0, PI), 0)
-			for k in 3:
+			for k in 0 if Mats.hd() else 3:
 				var a := _rng.randf() * TAU
 				_place_scene("grass_medium_02", p + Vector3(cos(a), 0, sin(a)) * (r + 0.2), _rng.randf_range(0.9, 1.3))
 
@@ -412,7 +433,7 @@ func _stripe_texture(a: Color, b: Color) -> ImageTexture:
 
 ## Striped canvas. The shader multiplies texture by 1.6, so stripes are pre-darkened.
 func _canvas(a: Color, b: Color) -> Material:
-	return Mats.painted(Color.WHITE, {"tex": _stripe_texture(a * 0.62, b * 0.62), "mode": 3, "lod": 0.0, "grad": 0.35, "lo": -0.9, "hi": 0.9, "sat": 1.3})
+	return Mats.painted(Color.WHITE, {"tex": _stripe_texture(a * 0.62, b * 0.62), "mode": 3, "lod": 0.0, "grad": 0.35, "lo": -0.9, "hi": 0.9, "sat": 1.3, "brush": 0.03, "edge": 0.15})
 
 func _build_pavilions() -> void:
 	var spots := [[Vector3(-12, 0, -16), BLUE], [Vector3(12, 0, -16), RED], [Vector3(-17, 0, -5), BLUE], [Vector3(17, 0, -5), RED]]
@@ -510,6 +531,8 @@ func _build_props() -> void:
 		["rock_moss_set_01", Vector3(24.0, 0, -20.0), 1.3, 1.2],
 	]
 	for pr in props:
+		if Mats.hd() and (pr[0] == "rock_moss_set_01" or pr[0] == "boulder_01"):
+			continue
 		var n := _place_scene(pr[0], pr[1], pr[2])
 		if n != null:
 			n.rotation.y = pr[3]
@@ -549,9 +572,14 @@ func _build_vegetation() -> void:
 func _wear_at(p: Vector2) -> float:
 	if absf(p.x) > CombatConfig.ARENA_HALF or absf(p.y) > CombatConfig.ARENA_HALF:
 		return 0.0
-	var sp := 1.45 if Mats.pbr() else 1.0
+	var sp := _spread()
 	var d := Vector2(p.x / (6.8 * sp), p.y / (5.4 * sp)).length()
 	return clampf(1.05 - d, 0.0, 1.0)
+
+func _spread() -> float:
+	if Mats.hd():
+		return 1.3
+	return 1.45 if Mats.pbr() else 1.0
 
 func _scatter(id: String, count: int, area: Rect2, smin: float, smax: float, accept: Callable) -> void:
 	var meshes := _meshes_of(id)

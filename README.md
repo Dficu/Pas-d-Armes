@@ -32,7 +32,7 @@ Command line extras (after `--`):
 | Training dummy or AI | T (the game starts with the dummy) |
 | Debug overlay | F1 |
 | AI difficulty / camera (shoulder, top, top ortho) / parry mode | F2 / F3 / F4 |
-| Graphics style (albion = soft storybook PBR, overcast = grim realistic, painted day / golden / storybook / moody) | F6 |
+| Graphics style (albion = hand-painted Albion-like look with geometry grass and procedural trees, overcast = grim realistic, painted day / golden / storybook / moody) | F6 |
 
 A side cut from the attacker's left arrives at the defender's right, so it is blocked with → (and vice versa). With the drag-follows-blade mapping this means: block with the same drag the attacker made. Overheads and thrusts are blocked with ↑ and ↓. Switch this with `BLOCK_MIRRORED` in the config.
 

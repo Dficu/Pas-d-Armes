@@ -1,12 +1,16 @@
 class_name Mats
 extends RefCounted
-## Material library. Two families, chosen by the Look preset:
+## Material library. Three families, chosen by the Look preset:
+##  - hd (Look "hd", default "albion" look): Albion-like hand-painted colour
+##    under real light (stylized.gdshader), no photo textures on characters;
 ##  - PBR (Look "pbr"): StandardMaterial3D with the scanned CC0 textures and
 ##    normal maps, metal that reflects the HDRI sky (default "overcast" look);
 ##  - painted (WoW / Torchlight style): custom light model, textures blurred.
 
 const PAINTED := preload("res://shaders/painted.gdshader")
 const FOLIAGE := preload("res://shaders/foliage_painted.gdshader")
+const STYLIZED := preload("res://shaders/stylized.gdshader")
+const CANOPY := preload("res://shaders/canopy.gdshader")
 
 static var _tex := {}
 static var _noise: NoiseTexture2D
@@ -59,6 +63,8 @@ static func noise() -> NoiseTexture2D:
 ## scale, lod, tex_strength, grad (strength), lo/hi (gradient local heights),
 ## spec, spec_size, rim, sat, noise.
 static func painted(color: Color, opts := {}) -> Material:
+	if hd():
+		return sty(color, opts)
 	if pbr():
 		return _std(color, opts)
 	var m := ShaderMaterial.new()
@@ -101,11 +107,16 @@ static func painted_tex(id: String, color: Color, scale := 1.0, mode := 1, lod :
 # --- Character materials ---
 
 static func steel(color: Color, shine := 0.9) -> Material:
+	if hd():
+		return sty(color, {"metal": 0.4, "rough": lerpf(0.55, 0.36, clampf(shine, 0.0, 1.0)), "edge": 0.4, "grad": 0.3,
+			"top": 0.2, "brush": 0.08, "spec": 0.65, "sat": 0.9, "tint": Color(0.86, 0.88, 0.96)})
 	if pbr():
 		return _metal(color.lightened(0.55), lerpf(0.36, 0.2, clampf(shine, 0.0, 1.0)) * float(Look.get_value("steel_rough")))
 	return painted(color, {"spec": shine, "spec_size": 0.94, "rim": 0.18, "grad": 0.5, "sat": 1.05})
 
 static func mail() -> Material:
+	if hd():
+		return sty(Color(0.4, 0.41, 0.43), {"metal": 0.35, "rough": 0.65, "edge": 0.3, "brush": 0.18, "brush_scale": 90.0, "grad": 0.4, "sat": 0.9})
 	if pbr():
 		var mm := _metal(Color(0.5, 0.52, 0.56), 0.5)
 		mm.normal_enabled = true
@@ -117,11 +128,17 @@ static func mail() -> Material:
 	return painted(Color(0.46, 0.5, 0.58), {"spec": 0.5, "spec_size": 0.8, "rim": 0.15, "grad": 0.45, "noise": 0.35})
 
 static func gold() -> Material:
+	if hd():
+		return sty(Color(0.86, 0.62, 0.26), {"metal": 0.55, "rough": 0.34, "edge": 0.5, "edge_color": Color(1.0, 0.92, 0.7), "grad": 0.3, "spec": 0.7, "tint": Color(0.85, 0.7, 0.6)})
 	if pbr():
 		return _metal(Color(0.95, 0.74, 0.38), 0.3)
 	return painted(Color(0.95, 0.72, 0.28), {"spec": 1.0, "spec_size": 0.92, "rim": 0.18, "grad": 0.45, "sat": 1.1})
 
 static func cloth(color: Color) -> Material:
+	if hd():
+		var cm := sty(color, {"rough": 0.9, "edge": 0.3, "grad": 0.4, "brush": 0.14, "sat": 1.12, "back": 0.25, "spec": 0.2})
+		cm.set_meta("cloth", true)
+		return cm
 	if pbr():
 		var c := _std(color, {"rough": 0.92})
 		c.normal_enabled = true
@@ -139,11 +156,15 @@ static func cloth(color: Color) -> Material:
 	return m
 
 static func leather(tint := Color(0.5, 0.32, 0.2)) -> Material:
+	if hd():
+		return sty(tint, {"rough": 0.6, "edge": 0.3, "grad": 0.35, "brush": 0.15, "spec": 0.35})
 	if pbr():
 		return _std(tint.lightened(0.45), {"tex": tex("brown_leather"), "id": "brown_leather", "mode": 1, "scale": 4.0, "rough": 0.6})
 	return painted(tint, {"grad": 0.35, "spec": 0.25, "spec_size": 0.8})
 
 static func plain(color: Color, _rough := 0.8) -> Material:
+	if hd():
+		return sty(color, {"rough": _rough, "edge": 0.0, "grad": 0.0, "brush": 0.0, "top": 0.0})
 	if pbr():
 		return _std(color, {"rough": _rough})
 	return painted(color, {"grad": 0.2, "rim": 0.05, "outline": false})
@@ -162,6 +183,8 @@ static func blade() -> StandardMaterial3D:
 
 ## Painted foliage using the scan's alpha as silhouette.
 static func foliage(src: Material, base: Color, tip: Color, height: float, detail := 0.25) -> Material:
+	if hd():
+		return _scan_foliage(src)
 	if pbr():
 		return _scan_foliage(src)
 	var std := src as StandardMaterial3D
@@ -178,6 +201,11 @@ static func foliage(src: Material, base: Color, tip: Color, height: float, detai
 
 ## Scanned prop re-shaded as paint: its own texture, blurred and saturated.
 static func painted_prop(src: Material) -> Material:
+	if hd():
+		var ss := src as StandardMaterial3D
+		if ss == null:
+			return src
+		return sty(ss.albedo_color, {"tex": ss.albedo_texture, "mode": 3, "lod": 3.0, "grad": 0.3, "lo": 0.0, "hi": 0.8, "sat": 1.15, "edge": 0.25})
 	if pbr():
 		var sm := src as StandardMaterial3D
 		if sm == null or not Look.get_value("soft_tex"):
@@ -190,6 +218,56 @@ static func painted_prop(src: Material) -> Material:
 	if std == null:
 		return src
 	return painted(std.albedo_color, {"tex": std.albedo_texture, "mode": 3, "lod": 2.0, "grad": 0.3, "sat": 1.35, "lo": 0.0, "hi": 0.8})
+
+# --- HD family (Albion-like) ---
+
+static func hd() -> bool:
+	return Look.get_value("hd")
+
+## Hand-painted surface under real light. opts: tex, mode, scale, lod,
+## tex_strength, grad, lo, hi, top, edge, edge_color, sat, metal, rough, spec,
+## brush, brush_scale, moss, moss_color, tint (dark-end hue), back.
+static func sty(color: Color, opts := {}) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = STYLIZED
+	m.set_shader_parameter("color", color)
+	m.set_shader_parameter("noise_tex", noise())
+	if opts.has("tex") and opts["tex"] != null:
+		m.set_shader_parameter("albedo_tex", opts["tex"])
+		m.set_shader_parameter("tex_mode", opts.get("mode", 1))
+	m.set_shader_parameter("tex_scale", opts.get("scale", 1.0))
+	m.set_shader_parameter("tex_lod", opts.get("lod", 2.5))
+	m.set_shader_parameter("tex_strength", opts.get("tex_strength", 1.0))
+	m.set_shader_parameter("grad_strength", opts.get("grad", 0.3))
+	m.set_shader_parameter("grad_bottom", opts.get("lo", -0.25))
+	m.set_shader_parameter("grad_top", opts.get("hi", 0.25))
+	m.set_shader_parameter("top_light", opts.get("top", 0.15))
+	m.set_shader_parameter("edge", opts.get("edge", 0.2))
+	m.set_shader_parameter("edge_color", opts.get("edge_color", Color(1.0, 0.96, 0.86)))
+	m.set_shader_parameter("saturation", opts.get("sat", 1.08))
+	m.set_shader_parameter("metallic", opts.get("metal", 0.0))
+	m.set_shader_parameter("roughness", opts.get("rough", 0.8))
+	m.set_shader_parameter("specular", opts.get("spec", 0.35))
+	m.set_shader_parameter("brush", opts.get("brush", 0.12))
+	m.set_shader_parameter("brush_scale", opts.get("brush_scale", 2.0))
+	m.set_shader_parameter("moss", opts.get("moss", 0.0))
+	m.set_shader_parameter("moss_color", opts.get("moss_color", Color(0.34, 0.5, 0.15)))
+	m.set_shader_parameter("shade_tint", opts.get("tint", Color(0.74, 0.76, 0.92)))
+	m.set_shader_parameter("backlight", opts.get("back", 0.0))
+	return m
+
+## Painted leaves for crowns and bushes (cards when alpha is given).
+static func canopy(dark: Color, mid: Color, light: Color, alpha: Texture2D = null) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = CANOPY
+	m.set_shader_parameter("leaf_dark", dark)
+	m.set_shader_parameter("leaf_mid", mid)
+	m.set_shader_parameter("leaf_light", light)
+	m.set_shader_parameter("noise_tex", noise())
+	if alpha != null:
+		m.set_shader_parameter("use_alpha", true)
+		m.set_shader_parameter("alpha_tex", alpha)
+	return m
 
 # --- PBR family ---
 
