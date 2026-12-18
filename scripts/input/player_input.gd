@@ -29,7 +29,12 @@ var preview_kind := ""   # "", "attack", "block", "parry"
 var preview_dir := -1
 
 
+var _mouse_pos := Vector2.ZERO
+
+
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouse:
+		_mouse_pos = event.position
 	if event.is_action_pressed("attack"):
 		_lmb = true
 		_lmb_start = _mouse()
@@ -56,7 +61,7 @@ func _input(event: InputEvent) -> void:
 		_pending_dash = true
 
 func _mouse() -> Vector2:
-	return get_viewport().get_mouse_position()
+	return _mouse_pos
 
 ## Returns [kind, dir]; dir -1 when the gesture is too short.
 func _classify(v: Vector2, diagonal_parry: bool) -> Array:
